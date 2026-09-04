@@ -4,12 +4,20 @@ add_library(vipy MODULE
         utf8/utf8_helper.hpp
         engine/vipy_config.hpp
         fcitx5/vipy-icon-resolver.hpp
+        vietnamese/unicode.hpp
+        vietnamese/vietnamese_phonology.hpp
+        vietnamese/input_schema.hpp
+        vietnamese/syllable_dict.hpp
+        vietnamese/macro.hpp
+        vietnamese/vietnamese_input_method.hpp
 
         # Sources
         fcitx5/vipy-icon-resolver.cpp
-        python/python_error.cpp
-        python/python_runtime.cpp
-        python/python_engine.cpp
+        vietnamese/vietnamese_phonology.cpp
+        vietnamese/input_schema.cpp
+        vietnamese/syllable_dict.cpp
+        vietnamese/macro.cpp
+        vietnamese/vietnamese_input_method.cpp
         engine/vipy_state.cpp
         engine/mode_action.cpp
         engine/vipy_engine.cpp
@@ -22,7 +30,6 @@ target_include_directories(vipy PRIVATE
 )
 target_compile_definitions(vipy PRIVATE
         FCITX_VIPY_ICON_DIR="${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/scalable/apps"
-        VIPY_PYTHON_MODULE_DIR="${CMAKE_INSTALL_FULL_DATADIR}/fcitx5-vipy/script"
         VIPY_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/fcitx5-vipy/data"
 )
 
@@ -30,14 +37,10 @@ target_compile_definitions(vipy PRIVATE
 target_link_libraries(vipy PRIVATE
         Fcitx5::Core
         Fcitx5::Utils
-        Python3::Python
+        ICU::uc
+        ICU::i18n
         ${CMAKE_DL_LIBS}
 )
-
-# Python loads extension modules (for example ``unicodedata``) while this
-# addon is loaded as a plugin.  Export libpython's symbols from the plugin so
-# those extensions can resolve symbols such as PyModule_Type.
-target_link_options(vipy PRIVATE "-Wl,-z,global")
 
 # Loại bỏ tiền tố 'lib' mặc định để sinh ra vipy.so thay vì libvipy.so
 set_target_properties(vipy PROPERTIES PREFIX "")

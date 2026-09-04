@@ -1,0 +1,36 @@
+#include "macro.hpp"
+#include "unicode.hpp"
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <vector>
+
+namespace vipy::vietnamese {
+namespace {
+std::vector<std::string> csv(const std::string &line) {
+    std::vector<std::string> out; std::string field; bool quoted=false;
+    for(size_t i=0;i<line.size();++i){char c=line[i];if(c=='"'){if(quoted&&i+1<line.size()&&line[i+1]=='"'){field+=c;++i;}else quoted=!quoted;}else if(c==','&&!quoted){out.push_back(field);field.clear();}else field+=c;}out.push_back(field);return out;
+}
+std::string resolve(std::string path) {
+    std::filesystem::path p(path); if(p.is_absolute()&&std::filesystem::is_regular_file(p))return path;
+    std::vector<std::filesystem::path> c={p,std::filesystem::path(VIPY_DATA_DIR)/p,
+                                          std::filesystem::path("data")/p,
+                                          std::filesystem::path("data")/"dict"/p};
+    if(const char *home=std::getenv("HOME"))c.emplace_back(std::filesystem::path(home)/".config/fcitx5-vipy/data"/p.filename());
+    for(const auto &x:c)if(std::filesystem::is_regular_file(x))return x.string();return path;
+}
+}
+int loadMacros(const std::string &path,std::unordered_map<std::string,std::string> &macros){
+    std::ifstream f(resolve(path));if(!f)return 0;int loaded=0,lineNo=0;std::string line;
+    while(std::getline(f,line)){++lineNo;auto trimmed=line;auto first=trimmed.find_first_not_of(" \t");if(first==std::string::npos||trimmed[first]=='#')continue;auto row=csv(line);std::string trigger,replacement;
+        if(row.size()>=2){trigger=row[0];for(size_t i=1;i<row.size();++i){if(i>1)replacement+=',';replacement+=row[i];}}
+        else if(auto p=line.find('\t');p!=std::string::npos){trigger=line.substr(0,p);replacement=line.substr(p+1);}
+        else if(auto p=line.find("=>");p!=std::string::npos){trigger=line.substr(0,p);replacement=line.substr(p+2);}
+        else if(auto p=line.find('=');p!=std::string::npos){trigger=line.substr(0,p);replacement=line.substr(p+1);}
+        else continue;
+        auto trim=[](std::string &s){auto a=s.find_first_not_of(" \t\r\n"),b=s.find_last_not_of(" \t\r\n");s=a==std::string::npos?"":s.substr(a,b-a+1);};trim(trigger);trim(replacement);if(!trigger.empty()&&!macros.count(trigger)){macros.emplace(trigger,replacement);++loaded;}
+    }return loaded;
+}
+std::string applyMacro(const std::string &text,const std::unordered_map<std::string,std::string>&macros,bool enabled){if(!enabled||text.empty())return text;auto i=macros.find(text);if(i!=macros.end())return i->second;i=macros.find(unicode::lower(text));return i==macros.end()?text:i->second;}
+} // namespace vipy::vietnamese

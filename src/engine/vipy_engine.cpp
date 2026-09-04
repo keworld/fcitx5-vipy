@@ -7,34 +7,12 @@
 #include <fcitx-config/iniparser.h>
 #include <fcitx-utils/log.h>
 
-#include <cstdlib>
-#include <filesystem>
-
 namespace vipy::fcitx_wrapper {
-namespace {
-
-std::string macroFilePath() {
-    const char *xdgConfigHome = std::getenv("XDG_CONFIG_HOME");
-    const char *home = std::getenv("HOME");
-    const std::filesystem::path configHome =
-        (xdgConfigHome && *xdgConfigHome)
-            ? std::filesystem::path(xdgConfigHome)
-            : (home && *home ? std::filesystem::path(home) / ".config"
-                              : std::filesystem::path{});
-    const auto userMacro =
-        configHome / "fcitx5-vipy" / "data" / "vietnamese.macro";
-    if (std::filesystem::is_regular_file(userMacro)) {
-        return userMacro.string();
-    }
-    return std::string(VIPY_DATA_DIR) + "/vietnamese.macro";
-}
-
-} // namespace
 
 VietnameseInputMethodEngine::VietnameseInputMethodEngine(fcitx::Instance *instance)
-    : instance_(instance), runtime_(), engine_(runtime_),
+    : instance_(instance),
       stateFactory_([this](fcitx::InputContext &ic) {
-          return new VipyState(&engine_, &config_, &ic);
+          return new VipyState(&config_, &ic);
       }),
       telexAction_(
           "Telex", [this] { return *config_.inputMethod == InputMethod::Telex; },
@@ -66,18 +44,6 @@ VietnameseInputMethodEngine::VietnameseInputMethodEngine(fcitx::Instance *instan
               setFeatureConfig("enable_auto_decompose",
                                *config_.enableAutoDecompose);
           }) {
-    contextDestroyedHandler_ = instance_->watchEvent(
-            fcitx::EventType::InputContextDestroyed,
-            fcitx::EventWatcherPhase::PostInputMethod, [this](fcitx::Event &event) {
-                auto *inputContextEvent =
-                    dynamic_cast<fcitx::InputContextEvent *>(&event);
-                if (inputContextEvent) {
-                    engine_.removeContext(inputContextEvent->inputContext());
-                }
-            });
-    if (!contextDestroyedHandler_) {
-            FCITX_ERROR() << "Failed to watch input context destruction";
-    }
     reloadConfig();
     registerProperties();
     setupActions();
@@ -118,8 +84,6 @@ const fcitx::Configuration *VietnameseInputMethodEngine::getConfig() const {
 
 void VietnameseInputMethodEngine::setConfig(const fcitx::RawConfig &config) {
     config_.load(config, true);
-    engine_.setSchema(*config_.inputMethod);
-    syncPythonConfig();
     resetAllStates();
     saveConfig();
     updateActions();
@@ -127,24 +91,13 @@ void VietnameseInputMethodEngine::setConfig(const fcitx::RawConfig &config) {
 
 void VietnameseInputMethodEngine::reloadConfig() {
     readAsIni(config_, fcitx::StandardPathsType::Config, "addon/vipy.conf");
-    engine_.setSchema(*config_.inputMethod);
-    syncPythonConfig();
     if (initialized_) {
         resetAllStates();
         updateActions();
     }
 }
 
-void VietnameseInputMethodEngine::syncPythonConfig() {
-    engine_.setConfig("enable_lone_w", *config_.enableLoneW);
-    engine_.setConfig("enable_spell_check", *config_.enableSpellCheck);
-    engine_.setConfig("enable_macro", *config_.enableMacro);
-    engine_.setConfig("enable_auto_decompose", *config_.enableAutoDecompose);
-    engine_.setConfig("macro_file", macroFilePath());
-}
-
 void VietnameseInputMethodEngine::setFeatureConfig(const char *key, bool value) {
-    engine_.setConfig(key, value);
     resetAllStates();
     saveConfig();
     updateActions();
@@ -199,7 +152,6 @@ void VietnameseInputMethodEngine::deactivate(
     if (auto *ic = event.inputContext()) {
         ic->propertyFor(&stateFactory_)->commitAndReset();
     }
-    engine_.deactivate();
 }
 
 void VietnameseInputMethodEngine::reset(const fcitx::InputMethodEntry &,
@@ -224,8 +176,6 @@ void VietnameseInputMethodEngine::switchMode(InputMethod mode,
         ic->propertyFor(&stateFactory_)->commitAndReset();
     }
     config_.inputMethod.setValue(mode);
-    engine_.setSchema(mode);
-    syncPythonConfig();
     resetAllStates();
     safeSaveAsIni(config_, fcitx::StandardPathsType::Config,
                   "addon/vipy.conf");
@@ -240,7 +190,9 @@ void VietnameseInputMethodEngine::resetState(fcitx::InputContext *ic) {
 
 void VietnameseInputMethodEngine::resetAllStates() {
     instance_->inputContextManager().foreach([this](fcitx::InputContext *ic) {
-        ic->propertyFor(&stateFactory_)->reset();
+        auto *state = ic->propertyFor(&stateFactory_);
+        state->syncConfig();
+        state->reset();
         return true;
     });
 }

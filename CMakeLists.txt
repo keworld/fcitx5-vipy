@@ -26,28 +26,26 @@ include(GNUInstallDirs)
 # Tìm kiếm các phụ thuộc bắt buộc
 find_package(Fcitx5Utils REQUIRED)
 find_package(Fcitx5Core REQUIRED)
-find_package(Python3 REQUIRED COMPONENTS Interpreter Development.Embed)
-
-if(VIPY_PYTHON_MODULE_DIR MATCHES "/\\.config/fcitx5-vipy/script$")
-    unset(VIPY_PYTHON_MODULE_DIR CACHE)
-endif()
-if(VIPY_DATA_DIR MATCHES "/\\.config/fcitx5-vipy/data$")
-    unset(VIPY_DATA_DIR CACHE)
-endif()
-
-set(VIPY_PYTHON_MODULE_DIR
-        "${CMAKE_INSTALL_DATADIR}/fcitx5-vipy/script"
-        CACHE PATH "System directory for Vipy Python modules")
-set(VIPY_DATA_DIR
-        "${CMAKE_INSTALL_DATADIR}/fcitx5-vipy/data"
+find_package(ICU COMPONENTS uc i18n REQUIRED)
+set(VIPY_DATA_DIR "${CMAKE_INSTALL_DATADIR}/fcitx5-vipy/data"
         CACHE PATH "System directory for Vipy data files")
 
-file(GLOB VIPY_PYTHON_MODULES CONFIGURE_DEPENDS
-        "${CMAKE_SOURCE_DIR}/scripts/*.py")
-
-install(FILES ${VIPY_PYTHON_MODULES}
-        DESTINATION ${VIPY_PYTHON_MODULE_DIR})
+include(CTest)
 
 # Load thư mục con
 add_subdirectory(src)
 add_subdirectory(data)
+if(BUILD_TESTING)
+    add_executable(vipy-vietnamese-regression
+            tests/vietnamese_regression.cpp
+            src/vietnamese/vietnamese_phonology.cpp
+            src/vietnamese/input_schema.cpp
+            src/vietnamese/syllable_dict.cpp
+            src/vietnamese/macro.cpp
+            src/vietnamese/vietnamese_input_method.cpp)
+    target_include_directories(vipy-vietnamese-regression PRIVATE src)
+    target_compile_definitions(vipy-vietnamese-regression PRIVATE
+            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+    target_link_libraries(vipy-vietnamese-regression PRIVATE ICU::uc ICU::i18n)
+    add_test(NAME vipy-vietnamese-regression COMMAND vipy-vietnamese-regression)
+endif()

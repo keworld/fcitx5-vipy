@@ -6,6 +6,9 @@
 #include <fcitx/instance.h>
 #include <fcitx/userinterfacemanager.h>
 
+#include <cstdlib>
+#include <filesystem>
+
 namespace vipy::fcitx_wrapper {
 namespace {
 
@@ -36,9 +39,32 @@ std::string keyToken(fcitx::KeySym sym) {
 
 } // namespace
 
-VipyState::VipyState(python::PythonEngine *engine, VipyConfig *config,
-                     fcitx::InputContext *ic)
-    : engine_(*engine), config_(*config), ic_(ic) {}
+std::string macroFilePath() {
+    const char *xdg = std::getenv("XDG_CONFIG_HOME");
+    const char *home = std::getenv("HOME");
+    std::filesystem::path config =
+        (xdg && *xdg) ? std::filesystem::path(xdg)
+                      : (home && *home ? std::filesystem::path(home) / ".config"
+                                       : std::filesystem::path{});
+    auto user = config / "fcitx5-vipy" / "data" / "vietnamese.macro";
+    return std::filesystem::is_regular_file(user)
+               ? user.string()
+               : std::string(VIPY_DATA_DIR) + "/vietnamese.macro";
+}
+
+VipyState::VipyState(VipyConfig *config, fcitx::InputContext *ic)
+    : engine_(*config->inputMethod), config_(*config), ic_(ic) {
+    syncConfig();
+}
+
+void VipyState::syncConfig() {
+    engine_.setInputMethod(*config_.inputMethod);
+    engine_.setConfig("enable_lone_w", *config_.enableLoneW);
+    engine_.setConfig("enable_spell_check", *config_.enableSpellCheck);
+    engine_.setConfig("enable_macro", *config_.enableMacro);
+    engine_.setConfig("enable_auto_decompose", *config_.enableAutoDecompose);
+    engine_.setMacroFile(macroFilePath());
+}
 
 void VipyState::keyEvent(fcitx::KeyEvent &event) {
     int modifiers = 0;
@@ -46,7 +72,7 @@ void VipyState::keyEvent(fcitx::KeyEvent &event) {
     if (event.key().states().test(fcitx::KeyState::Ctrl)) modifiers |= 2;
     if (event.key().states().test(fcitx::KeyState::Alt)) modifiers |= 4;
     const auto result =
-        engine_.processKey(ic_, keyToken(event.key().sym()), modifiers,
+        engine_.processKey(keyToken(event.key().sym()), modifiers,
                            event.isRelease());
     if (!result.commit.empty() && ic_) ic_->commitString(result.commit);
     current_ = result.preedit;
@@ -56,7 +82,7 @@ void VipyState::keyEvent(fcitx::KeyEvent &event) {
 }
 
 void VipyState::reset() {
-    engine_.resetState(ic_);
+    engine_.reset();
     current_.clear();
     cursor_ = 0;
     updatePreedit();
@@ -64,7 +90,7 @@ void VipyState::reset() {
 
 void VipyState::commitAndReset(const std::string &suffix) {
     if (ic_ && !current_.empty()) {
-        const std::string committed = engine_.commitText(ic_);
+        const std::string committed = engine_.commitText();
         if (!committed.empty()) {
             ic_->commitString(committed + suffix);
         }
@@ -87,9 +113,7 @@ void VipyState::updatePreedit() {
         ic_->capabilityFlags().test(fcitx::CapabilityFlag::Preedit);
     fcitx::TextFormatFlags formatFlags{fcitx::TextFormatFlag::Underline};
     fcitx::Text text(current_, formatFlags);
-    // fcitx::Text stores the cursor as a UTF-8 byte offset. The Python
-    // engine reports a character offset, and the preedit cursor is always
-    // required at the end of the current text.
+    // fcitx::Text stores the cursor as a UTF-8 byte offset.
     text.setCursor(static_cast<int>(current_.size()));
     if (useClientPreedit) {
         inputPanel.setPreedit(fcitx::Text{});

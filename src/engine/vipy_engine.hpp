@@ -2,8 +2,6 @@
 #define VIPY_ENGINE_HPP
 
 #include "mode_action.hpp"
-#include "python/python_engine.hpp"
-#include "python/python_runtime.hpp"
 #include "vipy_state.hpp"
 #include "vipy_config.hpp"
 #include "../fcitx5/vipy-icon-resolver.hpp"
@@ -40,7 +38,6 @@ private:
     void setupActions();
     void registerProperties();
     void switchMode(InputMethod mode, fcitx::InputContext *ic);
-    void syncPythonConfig();
     void setFeatureConfig(const char *key, bool value);
     void updateActions();
     void saveConfig();
@@ -48,12 +45,8 @@ private:
     void resetAllStates();
 
     fcitx::Instance *instance_;
-    python::PythonRuntime runtime_;
-    python::PythonEngine engine_;
     VipyConfig config_;
     fcitx::FactoryFor<VipyState> stateFactory_;
-    std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>>
-        contextDestroyedHandler_;
     fcitx::Menu modeMenu_;
     fcitx::SimpleAction modeAction_;
     ModeAction telexAction_;
