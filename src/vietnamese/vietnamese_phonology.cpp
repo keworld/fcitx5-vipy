@@ -32,12 +32,12 @@ const std::vector<U32> vowels = {
     U"oa", U"oă", U"oe", U"oi", U"ôi", U"ơi", U"ua", U"uâ", U"uơ", U"uô",
     U"ui", U"uy", U"ưa", U"ươ", U"ưi", U"ưu", U"uê", U"yê", U"êu",
     U"iêu", U"oai", U"oao", U"oay", U"oeo", U"uai", U"uay", U"uây", U"uôi",
-    U"uyu", U"uyê", U"ươu", U"yêu"
+    U"uyu", U"uyê", U"ươi", U"ươu", U"yêu"
 };
 
 const std::set<U32> tripleVowels = {
     U"iêu", U"oai", U"oao", U"oay", U"oeo", U"uai", U"uay", U"uây",
-    U"uôi", U"uyu", U"uyê", U"ươu", U"yêu"
+    U"uôi", U"uyu", U"uyê", U"ươi", U"ươu", U"yêu"
 };
 
 const std::set<char32_t> plain = {

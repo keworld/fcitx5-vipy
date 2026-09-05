@@ -224,9 +224,11 @@ std::string VietnameseInputMethod::commitText() const {
 
     bool recovery = !literal_.empty() || invalid;
 
-    if (autoDecompose_ && recovery)
-        text = raw_.empty() ? text : raw_;
-    else if (spellCheck_ && recovery)
+    if (autoDecompose_ && recovery) {
+        //Chỉ xả dấu nếu texxt thực sự có dấu/thanh điệu để xả.
+        std::string bareText = phon_.bare(text);
+        text = (bareText == text) ? text : (raw_.empty() ? text : raw_);
+    } else if (spellCheck_ && recovery)
         text = raw_.empty() ? text : raw_;
 
     // Áp dụng macro

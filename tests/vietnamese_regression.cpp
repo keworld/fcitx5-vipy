@@ -4,6 +4,8 @@
 #include <cassert>
 #include <iostream>
 
+#include "vietnamese/unicode.hpp"
+
 using vipy::InputMethod;
 using vipy::vietnamese::VietnameseInputMethod;
 using vipy::vietnamese::VietnamesePhonology;
@@ -46,6 +48,30 @@ int main() {
     macros.setMacroFile("vietnamese.macro");
     type(macros, "ko");
     assert(macros.commitText() == "không");
+
+    // --- spellCheck: "tiễng" có cấu trúc hợp lệ nhưng KHÔNG phải từ thật -> xả về raw ---
+    VietnameseInputMethod spellcheckEngine;
+    spellcheckEngine.setConfig("enable_auto_decompose", false); // cô lập, chỉ xét spellCheck
+    spellcheckEngine.setConfig("enable_spell_check", true);
+    assert(type(spellcheckEngine, "tieengx") == "tiễng"); // reconstruction ráp đúng "tiễng"
+    assert(spellcheckEngine.commitText() == "tieengx");   // dict_ báo invalid -> commit xả về raw_
+
+    spellcheckEngine.reset();
+    spellcheckEngine.setConfig("enable_spell_check", false);
+    type(spellcheckEngine, "tieengx");
+    assert(spellcheckEngine.commitText() == spellcheckEngine.preedit()); // tắt spellCheck -> giữ "tiễng"
+
+    // --- autoDecompose: nguyên âm ba + phụ âm cuối = sai cấu trúc -> xả về raw ---
+    VietnameseInputMethod decomposeEngine;
+    decomposeEngine.setConfig("enable_spell_check", false); // cô lập, chỉ xét autoDecompose
+    decomposeEngine.setConfig("enable_auto_decompose", true);
+    assert(type(decomposeEngine, "ieeuc") == "iêuc");   // reconstruction ráp đúng "iêuc"
+    assert(decomposeEngine.commitText() == "ieeuc");    // isValidShape("iêuc")==false -> xả raw_
+
+    decomposeEngine.reset();
+    decomposeEngine.setConfig("enable_auto_decompose", false);
+    type(decomposeEngine, "ieeuc");
+    assert(decomposeEngine.commitText() == decomposeEngine.preedit()); // tắt -> giữ "iêuc"
 
     std::cout << "Vietnamese regression tests passed\n";
 }
