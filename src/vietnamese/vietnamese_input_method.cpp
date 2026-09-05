@@ -219,11 +219,11 @@ std::string VietnameseInputMethod::commitText() const {
     if (!base_.empty()) {
         invalid = spellCheck_
             ? !dict_.isValidWord(unicode::lower(base_))
-            : !phon_.isValidShape(base_);
+            : !phon_.isValidShape(preedit_);
     }
 
     if (autoDecompose_ && invalid) {
-        //Chỉ xả dấu nếu texxt thực sự có dấu/thanh điệu để xả.
+        //Chỉ xả dấu nếu text thực sự có dấu/thanh điệu để xả.
         std::string bareText = phon_.bare(text);
         text = (bareText == text) ? text : (raw_.empty() ? text : raw_);
     } else if (spellCheck_ && invalid)
