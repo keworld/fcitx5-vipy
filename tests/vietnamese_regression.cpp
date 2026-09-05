@@ -73,5 +73,25 @@ int main() {
     type(decomposeEngine, "ieeuc");
     assert(decomposeEngine.commitText() == decomposeEngine.preedit()); // tắt -> giữ "iêuc"
 
+    // --- BackSpace: xóa 1 ký tự hiển thị cuối, KHÔNG "undo" từng thao tác gõ dấu ---
+    VietnameseInputMethod bsEngine;
+    assert(type(bsEngine, "tieensfjs") == "tiến");
+    bsEngine.processKey("BackSpace");
+    assert(bsEngine.preedit() == "tiế");
+    bsEngine.processKey("BackSpace");
+    assert(bsEngine.preedit() == "ti");
+    bsEngine.processKey("BackSpace");
+    assert(bsEngine.preedit() == "t");
+    bsEngine.processKey("BackSpace");
+    assert(bsEngine.preedit() == "");
+
+    // --- BackSpace làm raw_ lệch khỏi base_: commit sau backspace không được ra "rác" ---
+    VietnameseInputMethod desyncEngine;
+    assert(type(desyncEngine, "tieensfjs") == "tiến");
+    desyncEngine.processKey("BackSpace");
+    assert(desyncEngine.preedit() == "tiế");
+    std::string committed = desyncEngine.commitText();
+    assert(committed == "tieensfj"); // <-- nếu assert này PASS, tức bug xảy ra ĐÚNG NHƯ DỰ ĐOÁN
+
     std::cout << "Vietnamese regression tests passed\n";
 }

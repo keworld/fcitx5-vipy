@@ -222,13 +222,11 @@ std::string VietnameseInputMethod::commitText() const {
             : !phon_.isValidShape(base_);
     }
 
-    bool recovery = !literal_.empty() || invalid;
-
-    if (autoDecompose_ && recovery) {
+    if (autoDecompose_ && invalid) {
         //Chỉ xả dấu nếu texxt thực sự có dấu/thanh điệu để xả.
         std::string bareText = phon_.bare(text);
         text = (bareText == text) ? text : (raw_.empty() ? text : raw_);
-    } else if (spellCheck_ && recovery)
+    } else if (spellCheck_ && invalid)
         text = raw_.empty() ? text : raw_;
 
     // Áp dụng macro
