@@ -4,36 +4,247 @@
 #include <cctype>
 
 namespace vipy::vietnamese {
-namespace { constexpr int hotkey=6; bool asciiAlnum(const std::string &s){return s.size()==1&&std::isalnum(static_cast<unsigned char>(s[0]));} }
-VietnameseInputMethod::VietnameseInputMethod(InputMethod method):method_(method),dict_(SyllableDict::instance()){setInputMethod(method);reset();}
-void VietnameseInputMethod::setInputMethod(InputMethod method){
-    method_=method;
-    if (method == InputMethod::Vni) schema_=std::make_unique<VNISchema>();
-    else schema_=std::make_unique<TelexSchema>(loneW_);
+
+namespace {
+    constexpr int hotkey = 6;
+
+    bool asciiAlnum(const std::string &s) {
+        return s.size() == 1 &&
+               std::isalnum(static_cast<unsigned char>(s[0]));
+    }
+}
+
+VietnameseInputMethod::VietnameseInputMethod(InputMethod method)
+    : method_(method),
+      dict_(SyllableDict::instance()) {
+    setInputMethod(method);
     reset();
 }
-void VietnameseInputMethod::setConfig(const std::string &key,bool value){if(key=="enable_lone_w"){loneW_=value;if(auto *s=dynamic_cast<TelexSchema*>(schema_.get()))s->setLoneW(value);}else if(key=="enable_spell_check")spellCheck_=value;else if(key=="enable_macro")macroEnabled_=value;else if(key=="enable_auto_decompose")autoDecompose_=value;if(key=="enable_macro"&&value&&!macroFile_.empty())loadMacros(macroFile_,macros_);reset();}
-void VietnameseInputMethod::setMacroFile(const std::string &file){macroFile_=file;if(macroEnabled_)loadMacros(file,macros_);reset();}
-void VietnameseInputMethod::reset(){base_.clear();literal_.clear();preedit_.clear();raw_.clear();lonePending_=false;}
-void VietnameseInputMethod::sync(){preedit_=base_+literal_;}
-VietnameseInputMethod::ProcessResult VietnameseInputMethod::result(bool consumed,const std::string &commit)const{return {consumed,commit,preedit_,static_cast<int>(unicode::fromUtf8(preedit_).size())};}
-VietnameseInputMethod::ProcessResult VietnameseInputMethod::processKey(const std::string &key,int mods,bool release){
-    if(release)return result(); if(mods&hotkey){if(preedit_.empty())return result();auto c=commitText();reset();return result(false,c);}
-    static const std::vector<std::string> nav={"Left","Up","Right","Down","Home","End","PageUp","PageDown","Delete"};if(std::find(nav.begin(),nav.end(),key)!=nav.end()||key=="Tab"){if(preedit_.empty())return result();auto c=commitText();reset();return result(false,c);}
-    if(key=="Escape"){if(!preedit_.empty()){reset();return result(true);}return result();}
-    if(key=="Return"||key=="Space"){if(preedit_.empty())return result();auto c=commitText();reset();return result(false,c);}
-    if(key=="BackSpace"){if(preedit_.empty())return result();if(!raw_.empty())raw_.pop_back();if(!literal_.empty())literal_.pop_back();else {auto u=unicode::fromUtf8(base_);if(!u.empty())u.pop_back();base_=unicode::toUtf8(u);}sync();lonePending_=false;return result(true);}
-    if(!asciiAlnum(key)){if(preedit_.empty())return result();auto c=commitText();reset();return result(false,c);}
-    raw_+=key;if(!literal_.empty()){literal_+=key;sync();return result(true);}
-    std::string word=base_,literal;ActionType action=ActionType::None;
-    if(lonePending_&&unicode::lower(key)=="w"){auto u=unicode::fromUtf8(word);if(!u.empty())u.pop_back();word=unicode::toUtf8(u);literal=key=="W"?"W":"w";action=ActionType::None;}
-    else {auto a=schema_->match(word,key);action=a.type;switch(a.type){case ActionType::None:if(phon_.canGrow(word+key))word+=key;else literal=key;break;case ActionType::Mark:word=phon_.placeMark(word,a.value);break;case ActionType::Tone:word=phon_.placeTone(word,a.value);break;case ActionType::ToggleTone:word=phon_.stripTone(word);literal=key;break;case ActionType::ToggleMark:word=phon_.stripMark(word,a.value);literal=key;break;case ActionType::LoneW:word+=key=="W"?"Ư":"ư";break;}}
-    base_=phon_.reconstruction(word);literal_+=literal;sync();lonePending_=action==ActionType::LoneW;return result(true);
+
+void VietnameseInputMethod::setInputMethod(InputMethod method) {
+    method_ = method;
+    if (method == InputMethod::Vni)
+        schema_ = std::make_unique<VNISchema>();
+    else
+        schema_ = std::make_unique<TelexSchema>(loneW_);
+    reset();
 }
-std::string VietnameseInputMethod::commitText()const{
-    std::string text=preedit_;bool invalid=false;if(!base_.empty())invalid=spellCheck_?!dict_.isValidWord(unicode::lower(base_)):!phon_.isValidShape(base_);bool recovery=!literal_.empty()||invalid;
-    if(autoDecompose_&&recovery)text=raw_.empty()?text:raw_;else if(spellCheck_&&recovery)text=raw_.empty()?text:raw_;
-    text=applyMacro(text,macros_,macroEnabled_);if(text==preedit_&&raw_!=preedit_&&macroEnabled_){auto m=applyMacro(raw_,macros_,true);if(m!=raw_)text=m;}return text;
+
+void VietnameseInputMethod::setConfig(const std::string &key, bool value) {
+    if (key == "enable_lone_w") {
+        loneW_ = value;
+        if (auto *s = dynamic_cast<TelexSchema*>(schema_.get()))
+            s->setLoneW(value);
+    }
+    else if (key == "enable_spell_check")
+        spellCheck_ = value;
+    else if (key == "enable_macro")
+        macroEnabled_ = value;
+    else if (key == "enable_auto_decompose")
+        autoDecompose_ = value;
+
+    if (key == "enable_macro" && value && !macroFile_.empty())
+        loadMacros(macroFile_, macros_);
+
+    reset();
 }
-std::string VietnameseInputMethod::deactivate(){auto c=commitText();reset();return c;}
+
+void VietnameseInputMethod::setMacroFile(const std::string &file) {
+    macroFile_ = file;
+    if (macroEnabled_)
+        loadMacros(file, macros_);
+    reset();
+}
+
+void VietnameseInputMethod::reset() {
+    base_.clear();
+    literal_.clear();
+    preedit_.clear();
+    raw_.clear();
+    lonePending_ = false;
+}
+
+void VietnameseInputMethod::sync() {
+    preedit_ = base_ + literal_;
+}
+
+VietnameseInputMethod::ProcessResult
+VietnameseInputMethod::result(bool consumed, const std::string &commit) const {
+    return {
+        consumed,
+        commit,
+        preedit_,
+        static_cast<int>(unicode::fromUtf8(preedit_).size())
+    };
+}
+
+VietnameseInputMethod::ProcessResult
+VietnameseInputMethod::processKey(const std::string &key, int mods, bool release) {
+    // Bỏ qua sự kiện nhả phím
+    if (release)
+        return result();
+
+    // Phím hotkey (Ctrl/Alt...)
+    if (mods & hotkey) {
+        if (preedit_.empty())
+            return result();
+        auto c = commitText();
+        reset();
+        return result(false, c);
+    }
+
+    // Phím điều hướng
+    static const std::vector<std::string> nav = {
+        "Left", "Up", "Right", "Down",
+        "Home", "End", "PageUp", "PageDown", "Delete"
+    };
+    if (std::find(nav.begin(), nav.end(), key) != nav.end() || key == "Tab") {
+        if (preedit_.empty())
+            return result();
+        auto c = commitText();
+        reset();
+        return result(false, c);
+    }
+
+    // Phím Escape: hủy preedit
+    if (key == "Escape") {
+        if (!preedit_.empty()) {
+            reset();
+            return result(true);
+        }
+        return result();
+    }
+
+    // Enter / Space: commit văn bản
+    if (key == "Return" || key == "Space") {
+        if (preedit_.empty())
+            return result();
+        auto c = commitText();
+        reset();
+        return result(false, c);
+    }
+
+    // Backspace: xóa ký tự
+    if (key == "BackSpace") {
+        if (preedit_.empty())
+            return result();
+        if (!raw_.empty())
+            raw_.pop_back();
+        if (!literal_.empty())
+            literal_.pop_back();
+        else {
+            auto u = unicode::fromUtf8(base_);
+            if (!u.empty())
+                u.pop_back();
+            base_ = unicode::toUtf8(u);
+            base_ = phon_.reconstruction(base_);
+        }
+        sync();
+        lonePending_ = false;
+        return result(true);
+    }
+
+    // Ký tự không phải chữ/số ASCII: commit và chuyển tiếp
+    if (!asciiAlnum(key)) {
+        if (preedit_.empty())
+            return result();
+        auto c = commitText();
+        reset();
+        return result(false, c);
+    }
+
+    raw_ += key;
+
+    // Đang có phần literal: chỉ nối vào literal
+    if (!literal_.empty()) {
+        literal_ += key;
+        sync();
+        return result(true);
+    }
+
+    std::string word = base_;
+    std::string literal;
+    ActionType action = ActionType::None;
+
+    // Xử lý "w" đứng một mình (ư)
+    if (lonePending_ && unicode::lower(key) == "w") {
+        auto u = unicode::fromUtf8(word);
+        if (!u.empty())
+            u.pop_back();
+        word = unicode::toUtf8(u);
+        literal = (key == "W") ? "W" : "w";
+        action = ActionType::None;
+    }
+    else {
+        auto a = schema_->match(word, key);
+        action = a.type;
+        switch (a.type) {
+            case ActionType::None:
+                if (phon_.canGrow(word + key))
+                    word += key;
+                else
+                    literal = key;
+                break;
+            case ActionType::Mark:
+                word = phon_.placeMark(word, a.value);
+                break;
+            case ActionType::Tone:
+                word = phon_.placeTone(word, a.value);
+                break;
+            case ActionType::ToggleTone:
+                word = phon_.stripTone(word);
+                literal = key;
+                break;
+            case ActionType::ToggleMark:
+                word = phon_.stripMark(word, a.value);
+                literal = key;
+                break;
+            case ActionType::LoneW:
+                word += (key == "W") ? "Ư" : "ư";
+                break;
+        }
+    }
+
+    base_ = phon_.reconstruction(word);
+    literal_ += literal;
+    sync();
+    lonePending_ = (action == ActionType::LoneW);
+    return result(true);
+}
+
+std::string VietnameseInputMethod::commitText() const {
+    std::string text = preedit_;
+    bool invalid = false;
+
+    if (!base_.empty()) {
+        invalid = spellCheck_
+            ? !dict_.isValidWord(unicode::lower(base_))
+            : !phon_.isValidShape(base_);
+    }
+
+    bool recovery = !literal_.empty() || invalid;
+
+    if (autoDecompose_ && recovery)
+        text = raw_.empty() ? text : raw_;
+    else if (spellCheck_ && recovery)
+        text = raw_.empty() ? text : raw_;
+
+    // Áp dụng macro
+    text = applyMacro(text, macros_, macroEnabled_);
+
+    if (text == preedit_ && raw_ != preedit_ && macroEnabled_) {
+        auto m = applyMacro(raw_, macros_, true);
+        if (m != raw_)
+            text = m;
+    }
+
+    return text;
+}
+
+std::string VietnameseInputMethod::deactivate() {
+    auto c = commitText();
+    reset();
+    return c;
+}
+
 } // namespace vipy::vietnamese
