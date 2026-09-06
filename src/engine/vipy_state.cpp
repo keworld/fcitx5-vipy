@@ -4,7 +4,6 @@
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
 #include <fcitx/instance.h>
-#include <fcitx/userinterfacemanager.h>
 
 #include <cstdlib>
 #include <filesystem>
@@ -12,7 +11,6 @@
 namespace vipy::fcitx_wrapper {
 namespace {
 
-// Chuyển đổi KeySym của Fcitx5 thành chuỗi ký tự chuẩn cho VietnameseInputMethod
 std::string keyToken(fcitx::KeySym sym) {
     switch (sym) {
     case FcitxKey_BackSpace: return "BackSpace";
@@ -30,7 +28,6 @@ std::string keyToken(fcitx::KeySym sym) {
     case FcitxKey_Next: return "PageDown";
     case FcitxKey_Delete: return "Delete";
     default:
-        // Hỗ trợ toàn bộ ký tự ASCII in được (bao gồm chữ, số và dấu câu: , . / [ ] ' ...)
         if (sym >= 32 && sym <= 126) {
             return std::string(1, static_cast<char>(sym));
         }
@@ -68,40 +65,34 @@ void VipyState::syncConfig() {
 }
 
 void VipyState::keyEvent(fcitx::KeyEvent &event) {
-    // 1. Bỏ qua nếu là phím release hoặc phím Modifier đứng một mình (Ctrl, Shift, Alt...)
     if (event.isRelease() || event.key().isModifier()) {
         return;
     }
 
     auto states = event.key().states();
 
-    // 2. Kiểm tra nếu người dùng bấm tổ hợp phím tắt (Ctrl, Alt, Super/Win)
+    // 1. Nhường đường cho phím tắt hệ thống (Ctrl / Alt / Super)
     bool hasHotKeyModifier = states.test(fcitx::KeyState::Ctrl) ||
                              states.test(fcitx::KeyState::Alt) ||
                              states.test(fcitx::KeyState::Super);
 
     if (hasHotKeyModifier) {
-        // Nếu đang có chuỗi preedit gõ dở -> commit ra màn hình trước khi nhường phím tắt cho OS
         if (!engine_.preedit().empty()) {
             commitAndReset();
         }
         return;
     }
 
-    // 3. Chuyển đổi phím Fcitx5 sang token chuẩn cho Engine
+    // 2. Chuyển đổi KeySym thành chuỗi ký tự chuẩn
     std::string key_str = keyToken(event.key().sym());
     if (key_str.empty()) {
-        // Phím chức năng không hỗ trợ (F1-F12, CapsLock...) -> dọn dẹp preedit nếu có
-        if (!engine_.preedit().empty()) {
-            commitAndReset();
-        }
         return;
     }
 
-    // 4. Đưa phím cho Engine xử lý
-    auto result = engine_.processKey(key_str, static_cast<int>(states), false);
+    // 3. Xử lý qua engine tiếng Việt (truyền modifiers = 0 để loại bỏ nhiễu NumLock/CapsLock)
+    auto result = engine_.processKey(key_str, 0, false);
 
-    // 5. Nếu Engine không tiêu thụ phím này (consumed == false)
+    // 4. Nếu engine không tiêu thụ phím (ví dụ: Backspace khi preedit rỗng)
     if (!result.consumed) {
         if (!engine_.preedit().empty()) {
             commitAndReset();
@@ -109,15 +100,13 @@ void VipyState::keyEvent(fcitx::KeyEvent &event) {
         return;
     }
 
-    // Engine ĐÃ xử lý phím này -> Chặn không cho OS xử lý tiếp
+    // 5. Engine tiêu thụ phím thành công -> Chặn sự kiện khỏi OS
     event.filterAndAccept();
 
-    // 6. Commit chuỗi nếu Engine yêu cầu
     if (!result.commit.empty()) {
         ic_->commitString(result.commit);
     }
 
-    // 7. Cập nhật UI
     updatePreedit();
 }
 
@@ -155,7 +144,6 @@ void VipyState::updatePreedit() {
     fcitx::TextFormatFlags formatFlags{fcitx::TextFormatFlag::Underline};
     fcitx::Text text(preeditStr, formatFlags);
 
-    // fcitx::Text stores the cursor as a UTF-8 byte offset.
     text.setCursor(static_cast<int>(preeditStr.size()));
 
     if (useClientPreedit) {
