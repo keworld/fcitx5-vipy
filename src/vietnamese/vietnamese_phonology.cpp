@@ -247,7 +247,11 @@ bool VietnamesePhonology::isValidShape(const std::string &s) const {
     auto onset = onsetOf(b);
     auto rest = b.substr(onset.size());
 
-    if (rest.empty()) return false;
+    // Fix: Xử lý ngoại lệ cho "gi" (và "gì", "gỉ" ...)
+    // Khi onset nhận diện toàn bộ chữ là "gi" và không còn phần vần, nó vấn là từ hợp lệ.
+    if (rest.empty()) {
+        return b == U"gi";
+    }
 
     auto final = finalOf(rest);
     auto vb = rest.substr(0, rest.size() - final.size());
@@ -259,6 +263,13 @@ bool VietnamesePhonology::isValidShape(const std::string &s) const {
     if (!in(vs, vowels)) return false;
 
     bool triple = tripleVowels.count(vs);
+
+    // Fix: Xử lý ngoại lệ cho "uyê"
+    // "uyê" bát buộc phải đi kèm âm cuối (n, t). Không bị giới hạn bởi luật cấm của nguyên âm ba.
+    if (vs == U"uyê") {
+        return !final.empty();
+    }
+    // Các nguyên âm ba khác không được có âm cuối.
     return !(triple && !final.empty());
 }
 

@@ -67,6 +67,13 @@ int main() {
     decomposeEngine.setConfig("enable_auto_decompose", true);
     assert(type(decomposeEngine, "ieeuc") == "iêuc");   // reconstruction ráp đúng "iêuc"
     assert(decomposeEngine.commitText() == "ieeuc");    // isValidShape("iêuc")==false -> xả raw_
+    decomposeEngine.reset();
+    assert(type(decomposeEngine, "nguyeenx") == "nguyễn");
+    assert(decomposeEngine.commitText() == "nguyễn"); // isValidShape("nguyễn")==true -> không xả raw_
+    decomposeEngine.reset();
+    assert(type(decomposeEngine, "gif") == "gì"); // reconstruction ráp đúng "gì"
+    assert(decomposeEngine.commitText() == "gì"); // isValidShape("gì")==true -> không xả raw_
+
 
     decomposeEngine.reset();
     decomposeEngine.setConfig("enable_auto_decompose", false);
