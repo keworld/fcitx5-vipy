@@ -5,6 +5,7 @@
 #include <array>
 #include <set>
 #include <string_view>
+#include <unordered_set>
 
 namespace vipy::vietnamese {
 
@@ -16,17 +17,18 @@ using U32 = std::u32string;
 
 namespace {
 
-const std::vector<U32> onsets = {
+// ===== Bảng dữ liệu gốc (giữ nguyên nội dung, sẽ được sort 1 lần khi khởi tạo) =====
+const std::vector<U32> onsetsRaw = {
     U"b", U"c", U"d", U"đ", U"g", U"h", U"k", U"l", U"m", U"n",
     U"p", U"q", U"r", U"s", U"t", U"v", U"x", U"ch", U"gh", U"gi",
     U"kh", U"nh", U"ng", U"ph", U"qu", U"th", U"tr", U"ngh"
 };
 
-const std::vector<U32> finals = {
+const std::vector<U32> finalsRaw = {
     U"c", U"m", U"n", U"p", U"t", U"ch", U"nh", U"ng"
 };
 
-const std::vector<U32> vowels = {
+const std::vector<U32> vowelsRaw = {
     U"a", U"ă", U"â", U"e", U"ê", U"i", U"o", U"ô", U"ơ", U"u", U"ư", U"y",
     U"ai", U"ao", U"au", U"ay", U"âu", U"ây", U"eo", U"ia", U"iê", U"iu",
     U"oa", U"oă", U"oe", U"oi", U"ôi", U"ơi", U"ua", U"uâ", U"uơ", U"uô",
@@ -35,42 +37,7 @@ const std::vector<U32> vowels = {
     U"uyu", U"uyê", U"ươi", U"ươu", U"yêu"
 };
 
-const std::set<U32> tripleVowels = {
-    U"iêu", U"oai", U"oao", U"oay", U"oeo", U"uai", U"uay", U"uây",
-    U"uôi", U"uyu", U"uyê", U"ươi", U"ươu", U"yêu"
-};
-
-const std::set<char32_t> plain = {
-    U'a', U'e', U'i', U'o', U'u', U'y'
-};
-
-const std::array<char32_t, 5> tones = {
-    U'\u0301', U'\u0300', U'\u0309', U'\u0303', U'\u0323'
-};
-
-const std::array<char32_t, 3> markCombining = {
-    U'\u0306', U'\u0302', U'\u031b'
-};
-
-bool in(const U32 &s, const std::vector<U32> &list) {
-    return std::find(list.begin(), list.end(), s) != list.end();
-}
-
-bool prefixOf(const U32 &s, const std::vector<U32> &list) {
-    if (s.empty()) {
-        return false;
-    }
-    for (const U32 &v : list) {
-        if (v.rfind(s, 0) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-U32 lower(const std::string &s) {
-    return fromUtf8(unicode::lower(s));
-}
+// ===== Tiện ích chuẩn hóa (giữ nguyên như bản gốc) =====
 
 U32 stripCombining(const U32 &s) {
     U32 out;
@@ -89,6 +56,92 @@ U32 bare32(const U32 &s) {
         else if (cp == U'Đ') cp = U'D';
     }
     return out;
+}
+
+// ===== Bảng tối ưu: tính MỘT LẦN duy nhất khi chương trình khởi động =====
+//
+// - onsets / finals / vowels: bản ĐÃ SORT để tra cứu bằng binary search.
+// - bareVowels: bare32() của từng vowel, precomputed để không phải gọi
+//   NFD + lọc combining + encode UTF-8 lặp lại 55 lần mỗi phím.
+// - tripleVowelSet: unordered_set thay cho std::set<U32> (red-black tree).
+//
+// Toàn bộ chỉ là precompute dữ liệu tĩnh — logic và hành vi không đổi.
+struct StaticTables {
+    std::vector<U32> onsets;       // sorted
+    std::vector<U32> finals;       // sorted
+    std::vector<U32> vowels;       // sorted
+    std::vector<U32> bareVowels;   // bare32 của vowels (cùng thứ tự)
+    std::unordered_set<U32> tripleVowelSet;
+
+    StaticTables() {
+        onsets = onsetsRaw;
+        finals = finalsRaw;
+        vowels = vowelsRaw;
+
+        std::sort(onsets.begin(), onsets.end());
+        std::sort(finals.begin(), finals.end());
+        std::sort(vowels.begin(), vowels.end());
+
+        bareVowels.reserve(vowels.size());
+        for (const U32 &v : vowels) {
+            bareVowels.push_back(bare32(v));
+        }
+
+        // Giữ nguyên danh sách triple vowels như bản gốc
+        for (const U32 &v : {U"iêu", U"oai", U"oao", U"oay", U"oeo",
+                             U"uai", U"uay", U"uây", U"uôi", U"uyu",
+                             U"uyê", U"ươi", U"ươu", U"yêu"}) {
+            tripleVowelSet.insert(v);
+        }
+    }
+};
+
+const StaticTables &tables() {
+    static const StaticTables t;
+    return t;
+}
+
+const std::vector<U32> &onsets = tables().onsets;
+const std::vector<U32> &finals = tables().finals;
+const std::vector<U32> &vowels = tables().vowels;
+
+const std::set<char32_t> plain = {
+    U'a', U'e', U'i', U'o', U'u', U'y'
+};
+
+const std::array<char32_t, 5> tones = {
+    U'\u0301', U'\u0300', U'\u0309', U'\u0303', U'\u0323'
+};
+
+const std::array<char32_t, 3> markCombining = {
+    U'\u0306', U'\u0302', U'\u031b'
+};
+
+// ===== Tra cứu tối ưu =====
+
+// binary_search thay cho std::find tuyến tính. Yêu cầu list đã sort
+// (đảm bảo bởi StaticTables).
+bool in(const U32 &s, const std::vector<U32> &sortedList) {
+    return std::binary_search(sortedList.begin(), sortedList.end(), s);
+}
+
+// lower_bound trên comparator "prefix bị cắt ngắn" thay vì quét toàn bộ list.
+// Hành vi tương đương bản gốc: tồn tại v sao cho v có prefix s.
+bool prefixOf(const U32 &s, const std::vector<U32> &sortedList) {
+    if (s.empty()) {
+        return false;
+    }
+    auto it = std::lower_bound(
+        sortedList.begin(), sortedList.end(), s,
+        [](const U32 &v, const U32 &p) {
+            const size_t n = std::min(v.size(), p.size());
+            return v.substr(0, n) < p;
+        });
+    return it != sortedList.end() && it->rfind(s, 0) == 0;
+}
+
+U32 lower(const std::string &s) {
+    return fromUtf8(unicode::lower(s));
 }
 
 U32 bareVowel32(const U32 &s) {
@@ -194,13 +247,13 @@ bool VietnamesePhonology::isVowel(const std::string &s) const {
         return in(stripped, vowels);
     }
 
-    for (const U32 &v : vowels) {
-        if (bare32(v).rfind(bare32(x), 0) == 0 && bare32(v) == bare32(x)) {
-            return true;
-        }
-    }
-
-    return false;
+    // Tối ưu: bare32(x) tính MỘT LẦN ngoài vòng lặp (bản gốc tính 55 lần),
+    // và dùng bareVowels đã precomputed (bản gốc gọi bare32(v) 55 lần).
+    // Điều kiện gốc `bare32(v).rfind(bx,0)==0 && bare32(v)==bare32(x)`
+    // tương đương logic với `bare32(v) == bare32(x)`.
+    auto bx = bare32(x);
+    const auto &bv = tables().bareVowels;
+    return std::find(bv.begin(), bv.end(), bx) != bv.end();
 }
 
 bool VietnamesePhonology::isOnsetPrefix(const std::string &s) const {
@@ -211,8 +264,9 @@ bool VietnamesePhonology::isNucleusPrefix(const std::string &s) const {
     auto x = bare32(lower(s));
     if (x.empty()) return false;
 
-    for (const U32 &v : vowels) {
-        if (bare32(v).rfind(x, 0) == 0) {
+    // Tối ưu: dùng bareVowels precomputed thay vì bare32(v) mỗi vòng lặp
+    for (const U32 &v : tables().bareVowels) {
+        if (v.rfind(x, 0) == 0) {
             return true;
         }
     }
@@ -248,7 +302,7 @@ bool VietnamesePhonology::isValidShape(const std::string &s) const {
     auto rest = b.substr(onset.size());
 
     // Fix: Xử lý ngoại lệ cho "gi" (và "gì", "gỉ" ...)
-    // Khi onset nhận diện toàn bộ chữ là "gi" và không còn phần vần, nó vấn là từ hợp lệ.
+    // Khi onset nhận diện toàn bộ chữ là "gi" và không còn phần vần, nó vẫn là từ hợp lệ.
     if (rest.empty()) {
         return b == U"gi";
     }
@@ -262,10 +316,11 @@ bool VietnamesePhonology::isValidShape(const std::string &s) const {
 
     if (!in(vs, vowels)) return false;
 
-    bool triple = tripleVowels.count(vs);
+    // Tối ưu: unordered_set thay cho std::set<U32>
+    bool triple = tables().tripleVowelSet.count(vs) > 0;
 
     // Fix: Xử lý ngoại lệ cho "uyê"
-    // "uyê" bát buộc phải đi kèm âm cuối (n, t). Không bị giới hạn bởi luật cấm của nguyên âm ba.
+    // "uyê" bắt buộc phải đi kèm âm cuối (n, t). Không bị giới hạn bởi luật cấm của nguyên âm ba.
     if (vs == U"uyê") {
         return !final.empty();
     }

@@ -34,5 +34,9 @@ private:
     bool loneW_=true, spellCheck_=true, macroEnabled_=true, autoDecompose_=true;
     std::string base_,literal_,preedit_,raw_;
     bool lonePending_=false;
+    // Cache memoization cho reconstruction — tránh gọi lặp lại trên cùng từ
+    mutable std::string reconCacheKey_;
+    mutable std::string reconCacheVal_;
+    std::string reconstructCached(const std::string &word) const;
 };
 } // namespace vipy::vietnamese

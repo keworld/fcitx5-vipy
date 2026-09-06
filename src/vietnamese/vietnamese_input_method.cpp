@@ -14,6 +14,16 @@ namespace {
     }
 }
 
+std::string VietnameseInputMethod::reconstructCached(const std::string &word) const {
+    if (word == reconCacheKey_) {
+        return reconCacheVal_;
+    }
+    reconCacheVal_ = phon_.reconstruction(word);
+    reconCacheKey_ = word;
+    return reconCacheVal_;
+}
+
+
 VietnameseInputMethod::VietnameseInputMethod(InputMethod method)
     : method_(method),
       dict_(SyllableDict::instance()) {
@@ -137,7 +147,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
             if (!u.empty())
                 u.pop_back();
             base_ = unicode::toUtf8(u);
-            base_ = phon_.reconstruction(base_);
+            base_ = reconstructCached(base_);
         }
         sync();
         lonePending_ = false;
@@ -205,7 +215,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
         }
     }
 
-    base_ = phon_.reconstruction(word);
+    base_ = reconstructCached(word);
     literal_ += literal;
     sync();
     lonePending_ = (action == ActionType::LoneW);
