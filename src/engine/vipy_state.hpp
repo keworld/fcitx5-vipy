@@ -27,8 +27,6 @@ private:
     vietnamese::VietnameseInputMethod engine_;
     VipyConfig &config_;
     fcitx::InputContext *ic_;
-    std::string current_;
-    int cursor_ = 0;
 };
 
 } // namespace vipy::fcitx_wrapper
