@@ -82,7 +82,16 @@ void VipyState::keyEvent(fcitx::KeyEvent &event) {
 }
 
 void VipyState::reset() {
-    engine_.reset();
+    if (ic_ && !current_.empty()) {
+        const std::string committed = engine_.deactivate();
+        if (!committed.empty()) {
+            ic_->commitString(committed);
+        } else {
+            ic_->commitString(current_);
+        }
+    } else {
+        engine_.reset();
+    }
     current_.clear();
     cursor_ = 0;
     updatePreedit();
@@ -90,12 +99,21 @@ void VipyState::reset() {
 
 void VipyState::commitAndReset(const std::string &suffix) {
     if (ic_ && !current_.empty()) {
-        const std::string committed = engine_.commitText();
-        if (!committed.empty()) {
-            ic_->commitString(committed + suffix);
+        // Sử dụng engine_.deactive() để đảm bảo gọi đúng luồng chuẩn
+        // mà core engine đã định nghĩa (commit rồi tự reset bên trong)
+        const std::string commited = engine_.deactivate();
+        if (!commited.empty()) {
+            ic_->commitString(commited + suffix);
+        } else {
+            // Fallback an toàn nếu deactivate đã reset core trước
+            ic_->commitString(current_ + suffix);
         }
+    } else {
+        engine_.reset();
     }
-    reset();
+    current_.clear();
+    cursor_ = 0;
+    updatePreedit();
 }
 
 void VipyState::updatePreedit() {
