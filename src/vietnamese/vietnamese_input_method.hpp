@@ -20,7 +20,7 @@ public:
     ProcessResult processKey(const std::string &, int modifiers=0, bool release=false);
     std::string commitText() const;
     void reset();
-    std::string deactivate();
+    std::string commitAndReset();
     const std::string &preedit() const { return preedit_; }
 private:
     void sync();

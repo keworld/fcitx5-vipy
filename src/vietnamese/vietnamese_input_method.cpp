@@ -241,7 +241,7 @@ std::string VietnameseInputMethod::commitText() const {
     return text;
 }
 
-std::string VietnameseInputMethod::deactivate() {
+std::string VietnameseInputMethod::commitAndReset() {
     auto c = commitText();
     reset();
     return c;
