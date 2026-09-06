@@ -100,9 +100,9 @@ void VipyState::reset() {
 void VipyState::commitAndReset(const std::string &suffix) {
     if (ic_ && !current_.empty()) {
         // trả về text đã commit, hoặc rỗng nếu không có gì
-        const std::string commited = engine_.commitAndReset();
-        if (!commited.empty()) {
-            ic_->commitString(commited + suffix);
+        const std::string committed = engine_.commitAndReset();
+        if (!committed.empty()) {
+            ic_->commitString(committed + suffix);
         } else {
             // Fallback: engine trả về rỗng (không có gì để commit) -> dùng bản thô.
             ic_->commitString(current_ + suffix);
