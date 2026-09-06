@@ -64,14 +64,13 @@ void VipyState::syncConfig() {
     engine_.setMacroFile(macroFilePath());
 }
 
-void VipyState::keyEvent(fcitx::KeyEvent &event) {
+    void VipyState::keyEvent(fcitx::KeyEvent &event) {
     if (event.isRelease() || event.key().isModifier()) {
         return;
     }
 
     auto states = event.key().states();
 
-    // 1. Nhường đường cho phím tắt hệ thống (Ctrl / Alt / Super)
     bool hasHotKeyModifier = states.test(fcitx::KeyState::Ctrl) ||
                              states.test(fcitx::KeyState::Alt) ||
                              states.test(fcitx::KeyState::Super);
@@ -83,24 +82,25 @@ void VipyState::keyEvent(fcitx::KeyEvent &event) {
         return;
     }
 
-    // 2. Chuyển đổi KeySym thành chuỗi ký tự chuẩn
     std::string key_str = keyToken(event.key().sym());
     if (key_str.empty()) {
         return;
     }
 
-    // 3. Xử lý qua engine tiếng Việt (truyền modifiers = 0 để loại bỏ nhiễu NumLock/CapsLock)
     auto result = engine_.processKey(key_str, 0, false);
 
-    // 4. Nếu engine không tiêu thụ phím (ví dụ: Backspace khi preedit rỗng)
     if (!result.consumed) {
-        if (!engine_.preedit().empty()) {
+        // Engine co the da tu commit + reset (Space/Enter/Nav/dau cau).
+        // Phai xuat ket qua commit trong result, khong duoc bo qua.
+        if (!result.commit.empty()) {
+            ic_->commitString(result.commit);
+        } else if (!engine_.preedit().empty()) {
             commitAndReset();
         }
+        updatePreedit();
         return;
     }
 
-    // 5. Engine tiêu thụ phím thành công -> Chặn sự kiện khỏi OS
     event.filterAndAccept();
 
     if (!result.commit.empty()) {

@@ -191,8 +191,8 @@ void VietnameseInputMethodEngine::resetState(fcitx::InputContext *ic) {
 void VietnameseInputMethodEngine::resetAllStates() {
     instance_->inputContextManager().foreach([this](fcitx::InputContext *ic) {
         auto *state = ic->propertyFor(&stateFactory_);
+        state->commitAndReset();   // commit truoc, thay cho syncConfig + reset
         state->syncConfig();
-        state->reset();
         return true;
     });
 }
