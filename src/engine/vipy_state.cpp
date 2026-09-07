@@ -3,7 +3,6 @@
 #include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
-#include <fcitx/instance.h>
 
 #include <cstdlib>
 #include <filesystem>
