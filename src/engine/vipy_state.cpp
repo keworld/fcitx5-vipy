@@ -26,6 +26,40 @@ std::string keyToken(fcitx::KeySym sym) {
     case FcitxKey_Prior: return "PageUp";
     case FcitxKey_Next: return "PageDown";
     case FcitxKey_Delete: return "Delete";
+
+    // ===== KeyPad (bàn phím số bên phải) =====
+    case FcitxKey_KP_0: return "0";
+    case FcitxKey_KP_1: return "1";
+    case FcitxKey_KP_2: return "2";
+    case FcitxKey_KP_3: return "3";
+    case FcitxKey_KP_4: return "4";
+    case FcitxKey_KP_5: return "5";
+    case FcitxKey_KP_6: return "6";
+    case FcitxKey_KP_7: return "7";
+    case FcitxKey_KP_8: return "8";
+    case FcitxKey_KP_9: return "9";
+    case FcitxKey_KP_Decimal: return ".";   // dấu chấm (khi NumLock bật)
+    case FcitxKey_KP_Separator: return "."; // phím phân cách thập phân (một số layout)
+    case FcitxKey_KP_Add: return "+";
+    case FcitxKey_KP_Subtract: return "-";
+    case FcitxKey_KP_Multiply: return "*";
+    case FcitxKey_KP_Divide: return "/";
+    case FcitxKey_KP_Enter: return "Return"; // Enter trên KeyPad
+    case FcitxKey_KP_Equal: return "=";
+
+    // KeyPad khi NumLock TẮT (các phím điều hướng)
+    case FcitxKey_KP_Home: return "Home";
+    case FcitxKey_KP_End: return "End";
+    case FcitxKey_KP_Prior: return "PageUp";
+    case FcitxKey_KP_Next: return "PageDown";
+    case FcitxKey_KP_Left: return "Left";
+    case FcitxKey_KP_Up: return "Up";
+    case FcitxKey_KP_Right: return "Right";
+    case FcitxKey_KP_Down: return "Down";
+    case FcitxKey_KP_Insert: return "Insert";
+    case FcitxKey_KP_Delete: return "Delete";
+    case FcitxKey_KP_Begin: return "Home";
+
     default:
         if (sym >= 32 && sym <= 126) {
             return std::string(1, static_cast<char>(sym));
