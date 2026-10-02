@@ -122,16 +122,23 @@ void SyllableDict::load() {
             candidates.emplace_back(std::filesystem::path(VIPY_DATA_DIR) / configured);
         }
     } else {
-        candidates = {
+        const char *xdgConfigHome = std::getenv("XDG_CONFIG_HOME");
+        const char *home = std::getenv("HOME");
+        if (xdgConfigHome && *xdgConfigHome) {
+            candidates.emplace_back(std::filesystem::path(xdgConfigHome) /
+                                    "fcitx5-vipy/data/vietnamese.cm.dict");
+        } else if (home && *home) {
+            candidates.emplace_back(std::filesystem::path(home) /
+                                    ".config/fcitx5-vipy/data/vietnamese.cm.dict");
+        }
+
+        const std::vector<std::filesystem::path> defaults = {
             std::filesystem::path(VIPY_DATA_DIR) / "vietnamese.cm.dict",
             std::filesystem::path("data") / "vietnamese.cm.dict",
             std::filesystem::path("data") / "dict" / "vietnamese.cm.dict",
             std::filesystem::path("dict") / "vietnamese.cm.dict"
         };
-
-        if (const char *home = std::getenv("HOME")) {
-            candidates.emplace_back(std::filesystem::path(home) / ".config/fcitx5-vipy/data/vietnamese.cm.dict");
-        }
+        candidates.insert(candidates.end(), defaults.begin(), defaults.end());
     }
 
     for (const auto &path : candidates) {

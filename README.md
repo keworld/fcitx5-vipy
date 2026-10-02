@@ -11,7 +11,7 @@ Bộ gõ tiếng Việt dành cho Fcitx5 trên Linux.
 - Fcitx5 development libraries (`fcitx5`, `libfcitx5utils-dev`)
 - C++20 compiler (GCC / Clang)
 - ICU (Unicode normalization and case conversion)
-- CMake (>= 3.10)
+- CMake (>= 3.16)
 
 ## 👁️‍🗨️ Demo
 ![Demo](./assets/demo.GIF)
@@ -40,11 +40,20 @@ make
 ```
    Dữ liệu từ điển và macro mặc định được cài vào
    `/usr/share/fcitx5-vipy/data`. Engine là C++ native, không cần Python
-   runtime; dữ liệu trong `~/.config/fcitx5-vipy/data/` được ưu tiên.
+   runtime; dữ liệu trong `$XDG_CONFIG_HOME/fcitx5-vipy/data/` (hoặc
+   `~/.config/fcitx5-vipy/data/` nếu chưa đặt `XDG_CONFIG_HOME`) được ưu tiên.
    Nếu muốn tối ưu hóa cho local release build, có thể bật tùy chọn:
 ```bash
 cmake .. -DVIPY_ENABLE_NATIVE_OPTIMIZATIONS=ON
 make
+```
+   Để build và chạy benchmark latency của engine thuần (không đo thời gian
+   Fcitx/client cập nhật giao diện):
+```bash
+cmake -S . -B build-bench -DVIPY_BUILD_BENCHMARKS=ON -DBUILD_TESTING=OFF
+cmake --build build-bench --target vipy-vietnamese-benchmark
+./build-bench/vipy-vietnamese-benchmark --raw-file latency-samples.csv
+./build-bench/vipy-vietnamese-benchmark --startup-only
 ```
 4. Cài đặt vào hệ thống: 
 ```

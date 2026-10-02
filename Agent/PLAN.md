@@ -19,9 +19,10 @@ thiện có thể lặp lại và các kiểm tra chức năng không hồi quy.
 * Không đồng nhất “native” với `-march=native`: tùy chọn đó phụ thuộc CPU máy
   build và không phù hợp làm mặc định cho package phân phối.
 
-Không đặt trước mục tiêu phần trăm tăng tốc. Hiện chưa có số liệu benchmark
-được ghi nhận; mọi mục dưới đây là kế hoạch kiểm chứng, không phải kết luận
-rằng một đoạn code đã được xác nhận là bottleneck.
+Không đặt trước mục tiêu phần trăm tăng tốc. Các số liệu thu được bên dưới là
+engine-only, không phải độ trễ hiển thị Fcitx/client. Thử rewrite `finalOf()`
+và cờ native/LTO không cho kết quả đủ nhất quán; tối ưu đường dữ liệu Unicode
+nội bộ sau đó giảm latency engine rõ rệt và được giữ theo benchmark lặp.
 
 ## 2. Hiện trạng đã xác minh
 
@@ -30,11 +31,12 @@ rằng một đoạn code đã được xác nhận là bottleneck.
 | Fcitx engine | `VietnameseInputMethodEngine` kế thừa `fcitx::InputMethodEngineV2`; đăng ký `VipyState` qua `FactoryFor` và property của input context. | Giữ mô hình engine/state hiện tại trừ khi có bằng chứng API/vòng đời đang dùng sai. |
 | Luồng phím | `VipyState::keyEvent()` lọc key release/modifier, ánh xạ `KeySym`, gọi `processKey()`, có thể commit và gọi cập nhật preedit. | Đo riêng engine thuần và toàn bộ đường adapter Fcitx; độ trễ đầu-cuối có thể nằm ngoài engine. |
 | Cập nhật preedit | `updatePreedit()` reset input panel, tạo `fcitx::Text`, chọn client preedit theo capability rồi gọi update UI. | Đây là ứng viên cần đo chi phí; chưa được coi là bottleneck nếu chưa profiling. |
-| Xử lý tiếng Việt | `processKey()` gọi schema/phonology, ICU normalization/case conversion, tái dựng chuỗi và tính cursor theo số code point trong kết quả. | Benchmark cần bao gồm từ Telex/VNI có dấu và đường commit, không chỉ input ASCII đơn giản. |
-| Kiểm tra chính tả | `SyllableDict` là singleton; đọc dictionary khi khởi tạo, ưu tiên candidate đầu tiên mở được. Không tìm thấy dictionary thì `isValidWord()` trả true khi tập từ rỗng. | Baseline phải xác minh đúng dictionary đã nạp để so sánh hợp lệ; kiểm thử dữ liệu không được nhầm thành kiểm thử tốc độ. |
+| Xử lý tiếng Việt | Biên engine/Fcitx vẫn nhận/trả UTF-8; nhánh phonology nội bộ dùng `u32string` khi đã decode để tra prefix/rhyme, còn ICU normalize trả trực tiếp code points thay vì round-trip kết quả qua UTF-8. | Benchmark cần bao gồm từ Telex/VNI có dấu và đường commit, không chỉ input ASCII đơn giản; tránh lặp encode/decode trong nested helpers. |
+| Kiểm tra chính tả | `SyllableDict` là singleton; `FCITX_TELEX_DICT` override tìm kiếm, nếu không thì XDG/HOME dictionary được ưu tiên trước system/build paths. Không tìm thấy dictionary thì core `isValidWord()` chấp nhận mọi từ; Fcitx adapter phát cảnh báo một lần. | Benchmark truyền cùng một file dictionary tường minh; test path cô lập xác minh XDG, HOME, precedence và trường hợp thiếu file. |
 | Macro | Nạp từ file và áp dụng khi commit; `VipyState::syncConfig()` gọi đặt file macro. | Đo riêng startup/config reload/commit có macro; không đưa I/O nạp file vào đường gõ nếu chưa có bằng chứng cần thiết. |
 | Cấu hình build | C++20; `-O3` được thêm mặc định; `-march=native` và LTO tùy chọn `VIPY_ENABLE_NATIVE_OPTIMIZATIONS`, mặc định OFF. Phụ thuộc Fcitx5 Core/Utils, ICU và `rsvg-convert`. | So sánh build phải ghi rõ cấu hình; không mặc định bật cờ CPU-specific cho build phân phối. |
-| Test hiện có | `vipy-vietnamese-regression` bao phủ Telex/VNI, dấu, macro, spell-check, auto-decompose và Backspace. Một test xác nhận hiện tượng commit raw sau Backspace bị lệch với preedit. | Khóa hành vi hiện tại bằng test; trước khi sửa phải chốt hành vi đúng mong muốn và cập nhật test tương ứng, không xem assertion mô tả lỗi là chuẩn UX. |
+| Test | `vipy-vietnamese-regression` bao phủ Telex/VNI, dấu, macro, spell-check, auto-decompose, final endings và Backspace; thêm hai regression executable cho dictionary XDG/HOME/missing. | Bug commit raw stale sau Backspace đã sửa: khi raw không còn đáng tin, commit dùng nội dung composition hiện tại. |
+| Fcitx cursor | `fcitx::Text::setCursor()` trong header Fcitx5 được định nghĩa theo byte; adapter dùng `preeditStr.size()`. | Giữ cách tính hiện tại; không truyền trực tiếp `ProcessResult.cursor` (code point) vì khác đơn vị. |
 
 ## 3. Nguyên tắc bắt buộc
 
@@ -59,28 +61,28 @@ rằng một đoạn code đã được xác nhận là bottleneck.
 
 ## 4. Baseline trước khi sửa code
 
-### 4.1 Ghi lại môi trường
+### 4.1 Ghi lại môi trường — đã đo
 
-Tạo bảng kết quả ban đầu với các trường sau; lấy giá trị thật tại thời điểm đo,
-không điền suy đoán:
+Môi trường baseline của lần triển khai:
 
 | Thông tin | Giá trị cần ghi |
 | --------- | --------------- |
-| Máy | CPU model, số core/thread, RAM |
-| Hệ điều hành | Distro/version, kernel |
-| Toolchain | Compiler/version, CMake/version, linker |
-| Fcitx/ICU | Phiên bản Fcitx5 Core/Utils và ICU |
-| Build | Generator, build type, `BUILD_TESTING`, `VIPY_ENABLE_NATIVE_OPTIMIZATIONS`, các cờ compile/link thực tế |
-| Dữ liệu | Đường dẫn dictionary/macro được nạp, kích thước file; xác minh bằng cấu hình/trace hiện có hoặc instrumentation chỉ dùng khi đo |
-| Tải hệ thống | Trạng thái nguồn điện/CPU governor nếu có, workload nền đáng kể, cách cố định hoặc ghi nhận trạng thái |
+| Máy | Intel Core i5-3570, 4 core/4 thread, RAM 15 GiB |
+| Hệ điều hành | Arch Linux, kernel `6.18.54-1-lts-custom`, x86_64 |
+| Toolchain | GCC 16.2.1, CMake 4.4.4, Ninja; linker GCC default |
+| Fcitx/ICU | Fcitx5 Core/Utils 5.1.23; ICU 78.3 |
+| Build benchmark | Release, GCC defaults plus project `-O3 -fvisibility=hidden -fvisibility-inlines-hidden`; no `-march=native`/LTO for portable run |
+| Baseline test build | Existing `cmake-build-debug`: Debug (`-g`) plus project `-O3`, Ninja, `VIPY_ENABLE_NATIVE_OPTIMIZATIONS=OFF` |
+| Dữ liệu benchmark | `FCITX_TELEX_DICT` ép tới `data/dict/vietnamese.cm.dict` (47,455 bytes); macro `data/dict/vietnamese.macro` (169 bytes). Dùng cùng dictionary tuyệt đối ở cặp baseline/candidate. |
+| Tải hệ thống | CPU governor `schedutil`; CPU frequency báo 95% scaling. Kết quả được chạy xen kẽ baseline/candidate để giảm drift; không pin core. |
 
 ### 4.2 Benchmark engine thuần
 
-Thêm một benchmark executable riêng, chỉ build khi tùy chọn benchmark được
-bật; không đặt assertion thời gian trong regression test và không thêm chi phí
-đo vào addon production. Dùng `std::chrono::steady_clock` hoặc công cụ profiler
-đã có. Trước khi viết harness, kiểm tra khả năng tái sử dụng target test hiện
-tại và tránh nhân bản logic gõ phím.
+Đã thêm executable `vipy-vietnamese-benchmark`, chỉ build khi bật
+`VIPY_BUILD_BENCHMARKS`; nó không được link vào addon production và không đặt
+assertion thời gian vào CTest. Harness dùng `std::chrono::steady_clock`, có thể
+ghi raw samples qua `--raw-file`, và có `--startup-only` để đo constructor lạnh
+trong process mới.
 
 Đo các workload độc lập:
 
@@ -89,21 +91,34 @@ tại và tránh nhân bản logic gõ phím.
 | B1 | Telex thường: `tieengs`, `dduowngf` | Thời gian từng `processKey()` và toàn chuỗi | Luồng gõ dấu phổ biến |
 | B2 | VNI: `du7ng2`, `a8` | Từng phím và toàn chuỗi | Schema VNI, chữ số làm dấu |
 | B3 | Chuỗi không tạo dấu / preedit literal | Gõ ký tự hợp lệ và ký tự chuyển literal | Chi phí nhánh thường và fallback |
-| B4 | Backspace | Gõ từ có dấu rồi xóa 1/many ký tự | Tái dựng, chuyển UTF-8/code point và tính đúng raw/preedit |
-| B5 | Commit spell-check bật/tắt | Gõ rồi commit từ hợp lệ và không hợp lệ với dictionary được xác minh | Chi phí lookup và nhánh commit |
-| B6 | Macro bật/tắt | Commit trigger có/không macro | Chi phí tra macro; không đo nhầm thời gian đọc file |
+| B4 | Backspace | Gõ từ có dấu rồi xóa 1 hoặc nhiều ký tự | Tái dựng, chuyển UTF-8/code point và tính đúng raw/preedit |
+| B5 | Commit spell-check bật/tắt | Gõ rồi commit từ hợp lệ/không hợp lệ với dictionary được xác minh | Chi phí lookup positive/negative và nhánh commit |
+| B6 | Macro bật/tắt | Commit trigger khi macro bật/tắt | Chi phí tra macro; không đo nhầm thời gian đọc file |
 | B7 | Từ dài / nhiều lần xử lý dấu | Chuỗi cố định được ghi vào benchmark | Độ nhạy với độ dài và tail latency |
 
-Protocol đề xuất: 5 lượt warm-up không ghi kết quả; tối thiểu 30 batch đo độc
-lập cho mỗi workload, với số thao tác mỗi batch đủ lớn để vượt độ phân giải
-đồng hồ. Ghi số thao tác, thời gian tổng và phân phối latency từng phím (median,
-p95, p99 nếu số mẫu đủ lớn), min/max và độ phân tán. Lưu raw samples cùng
-summary để tránh kết luận từ một lần chạy. Không trộn kết quả workload khác
-nhau thành một trung bình duy nhất.
+Protocol đã chạy: 5 batch warm-up, 30 batch đo, 100 chuỗi/batch; latency cho
+từng `processKey()`, Backspace và commit được tách metric. Mỗi process cho
+3,000+ mẫu cho hầu hết metric; các binary được chạy 5 lượt xen kẽ baseline/
+candidate và raw samples được lưu dưới `/tmp/fcitx5-vipy-controlled-*.csv`.
+Benchmark Release baseline/candidate được build với cùng compiler/cờ và ép
+cùng dictionary bằng `FCITX_TELEX_DICT`. Không trộn workload thành một trung
+bình chung. Sau tối ưu đường Unicode P004, baseline/candidate được build ở hai
+thư mục Release riêng và chạy bảy cặp xen kẽ; mỗi lượt vẫn dùng đúng protocol
+5 warm-up + 30×100 chuỗi. Chi tiết median/p95 ghi ở P004 và N010.
 
 ### 4.3 Đo đường Fcitx đầu-cuối
 
-Chạy addon trong một phiên Fcitx5 kiểm thử tách biệt, với client hỗ trợ client
+Chưa hoàn tất phép đo end-to-end. Môi trường có Fcitx5 5.1.23 và engine
+`vi-vipy` đang hoạt động, nhưng addon đang chạy là bản đã cài trong hệ thống,
+không phải module build trong branch này. Không thay thế/restart input method
+server người dùng. Ba lần thử daemon isolated D-Bus/Xvfb với staged paths,
+explicit addon enable và profile tạm đều chỉ nạp keyboard IM; `vi-vipy` không
+được discover/load. Các lần thử và kết quả ghi ở F004; dừng sau ba lần theo
+loop guard, không suy đoán đây là lỗi source module. Vì vậy chưa đo latency
+adapter, UI hay pixel-display; benchmark engine không được dùng thay thế.
+
+Để hoàn tất phép đo này sau khi có harness cô lập, chạy addon trong một phiên
+Fcitx5 kiểm thử riêng với client hỗ trợ client
 preedit và một client/đường fallback dùng input panel nếu môi trường cho phép.
 Đo từ thời điểm nhận key event đến khi commit/preedit được cập nhật bằng cách
 dùng tracing/instrumentation tạm thời, đặt ở adapter `VipyState` và không để
@@ -131,148 +146,163 @@ Trước tối ưu:
    commit bằng Space/Enter/dấu câu, Escape, Backspace, navigation/modifier,
    đổi mode và config.
 
-Baseline chưa được tạo trong lần lập kế hoạch này. Không được ghi số liệu giả
-vào `IMPORTANT_NOTES.md`; cập nhật Performance Records sau khi phép đo thật
-được chạy.
+Đã build addon module và chạy regression trước/sau. Kiểm thử tương tác UI,
+focus, config/mode và key forwarding trong một Fcitx instance cô lập chưa chạy;
+không tuyên bố native end-to-end hoàn tất cho tới khi có harness/runtime riêng.
 
 ## 5. Các giai đoạn thực hiện
 
-### Giai đoạn 0 — Chốt oracle chức năng và phép đo
+### Giai đoạn 0 — Chốt oracle chức năng và phép đo — hoàn tất
 
-**Phạm vi:** Không thay đổi hành vi sản phẩm, chưa tối ưu code.
+Đã xác nhận test cũ ghi rõ assertion commit `tieensfj` là symptom bug, không
+phải output UX đúng. Oracle được chọn là khi Backspace đã làm raw keystrokes
+không còn ánh xạ đáng tin cậy, commit phải dùng preedit hiện tại. Regression
+được cập nhật theo quyết định này.
 
-1. Chuẩn bị cấu hình build benchmark và các workload B1–B7.
-2. Xác định dictionary/macro thực dùng; chạy regression test hiện tại.
-3. Làm rõ test Backspace đang khẳng định hành vi gì: hiện test xác nhận raw
-   commit sau Backspace còn giữ phím đã xóa. Trước khi sửa, chốt oracle dựa trên
-   UX mong muốn (commit phần đang hiển thị hay giữ lại chuỗi phím gốc) và viết
-   test theo oracle đó. Không âm thầm đổi assertion chỉ để test xanh.
-4. Ghi baseline engine và adapter theo mục 4.
+Benchmark B1–B7 được thêm, data path được cố định cho phép so sánh, regression
+baseline pass. Baseline engine thuần đã đo; Fcitx adapter/UI baseline vẫn thiếu
+do không có phiên test cô lập.
 
-**Điều kiện hoàn tất:** Có môi trường/workload lặp lại được, kết quả correctness
-được lưu, và bảng số đo có raw data. Nếu chưa có Fcitx client/headless harness
-tái lập, giới hạn tuyên bố độ trễ vào điểm đo thực sự có thể quan sát.
+**Kết quả:** Workload benchmark có output preedit được kiểm tra. Hai expected
+value ban đầu sai đã ghi trong Failed Approaches F001 và được sửa trước baseline.
 
-### Giai đoạn 1 — Xác định bottleneck bằng profiling
+### Giai đoạn 1 — Xác định bottleneck bằng profiling — engine đã đo
 
-Profile cùng workloads, tập trung phân tách:
+Release benchmark được chạy với `gprof -pg` để xác định hotspot trong engine.
+Baseline sampled run tổng 0.58s:
 
-* `VietnameseInputMethod::processKey()` và `result()`;
-* `InputSchema::match()` và `VietnamesePhonology`/ICU normalization;
-* `reconstructCached()` (cache hiện chỉ giữ một key/value);
-* `SyllableDict::isValidWord()` trên đường commit;
-* `applyMacro()`/file loading (phân biệt I/O nạp config với lookup commit);
-* `VipyState::keyEvent()` và `updatePreedit()`/Fcitx input panel.
+* `finalOf()` 17.24% self-time, 3,682,004 calls;
+* ICU `unicode::normalize()` 15.52%, 3,181,559 calls;
+* `onsetOf()` 10.00% trong profile rewrite candidate;
+* `SyllableDict::load()` total 19.33ms có instrumentation.
 
-Dùng profiler sampling hoặc instrumentation có chi phí đã đánh giá; khi
-instrumentation làm thay đổi latency, dùng profiling để tìm hotspot và benchmark
-không instrument để xác nhận tác động. Không suy ra bottleneck chỉ từ số lần
-gọi ICU hoặc từ comment tối ưu sẵn có trong source.
+`gprof` có function instrumentation và thay đổi workload/timing; các tỉ lệ trên
+chỉ dùng để chọn thử nghiệm, không phải end-to-end attribution. Sau rewrite
+candidate, `finalOf()` không còn trong top sampled functions, nhưng benchmark
+engine không-instrument cho thấy kết quả không có lợi (Giai đoạn 2). Chưa có
+profiler/tracing Fcitx UI, nên chưa xác định bottleneck adapter/UI.
 
-**Điều kiện hoàn tất:** Báo cáo top hotspot với thời gian/tỷ trọng hoặc số lần
-gọi trên workload cụ thể, cùng giới hạn/độ nhiễu. Chỉ chọn một bottleneck
-đáng kể cho mỗi lượt tối ưu.
+**Kết quả:** Đạt cho engine; adapter/UI còn pending harness cô lập.
 
-### Giai đoạn 2 — Tối ưu engine thuần theo số liệu
+### Giai đoạn 2 — Tối ưu engine thuần theo số liệu — một thử nghiệm bác bỏ, một tối ưu giữ lại
 
-Với hotspot được xác nhận:
+**Observation:** `finalOf()` có 17.24% sampled self-time trong gprof Release
+`-pg` và hơn 3.6 triệu lần gọi trên workload.
 
-1. Viết một giả thuyết cụ thể theo format:
-   * **Observation:** workload, build, số liệu profile/benchmark.
-   * **Hypothesis:** hoạt động nào gây chi phí và vì sao thay đổi đề xuất giảm
-     đúng hoạt động đó.
-   * **Expected effect:** metric sẽ thay đổi và mức ước lượng có cơ sở.
-2. Chọn thay đổi nhỏ nhất trong đúng component (ví dụ giảm chuyển đổi/chuẩn
-   hóa trùng lặp chỉ khi profile xác nhận; không mặc định thêm cache).
-3. Thêm/sửa test correctness nếu thay đổi ảnh hưởng đến behavior; chạy toàn bộ
-   regression target liên quan.
-4. Đo lại B1–B7 trên cùng máy, cùng compiler/build flags, cùng dữ liệu và cùng
-   protocol; so median/tail latency và variation.
-5. Ghi change, số liệu, correctness và KEEP/REJECT trong Performance Records.
-   Nếu cải thiện nằm trong nhiễu hoặc có regression chức năng/tail latency,
-   revert phần tối ưu đó và ghi kết quả đã xác minh vào Failed Approaches khi
-   thực sự là một hướng thử thất bại.
+**Hypothesis:** Tránh cấp phát substring và binary search bằng cách so sánh
+suffix trực tiếp sẽ giảm thời gian xử lý key.
 
-Các vị trí như cache reconstruction, bảng phonology đã precompute và tra cứu
-dictionary là những phần hiện có trong source; chúng không được xem là bằng
-chứng rằng còn có thể tối ưu thêm. Đo trước khi thay đổi hoặc mở rộng chúng.
+**Change:** Thử rewrite `finalOf()` với direct character checks; thêm regression
+cho các final `c/m/n/p/t/ch/nh/ng`. Code rewrite đã được revert; tests hình dạng
+âm cuối vẫn được giữ vì tăng coverage và pass với implementation gốc.
 
-### Giai đoạn 3 — Tối ưu adapter/UI Fcitx5 theo số liệu
+**Measurement:** Năm lượt xen kẽ Release baseline/candidate, cùng GCC 16.2.1,
+cùng `FCITX_TELEX_DICT`, 30 batch × 100 chuỗi. Median `tieengs` tăng từ
+11,329 ns lên 11,557 ns (+2.01%); `dduowngf` 11,856 → 12,080 ns (+1.89%);
+VNI `du7ng2` 8,976 → 9,133 ns (+1.75%). p95 cũng tăng ở ba workload này;
+dải kết quả từng lượt chồng lấp và cho thấy không có cải thiện có thể lặp lại.
 
-Chỉ thực hiện nếu profiling đầu-cuối cho thấy adapter/UI chiếm phần đáng kể:
+**Decision: REJECT.** Revert rewrite theo quy tắc optimization; không tuyên bố
+engine nhanh hơn. Chi tiết nằm ở P001/F002 trong `IMPORTANT_NOTES.md`.
 
-1. Đo riêng cost của reset/set preedit/update UI và khác biệt client preedit
-   so với fallback input panel.
-2. Kiểm tra hợp đồng Fcitx5 cho lifetime của `fcitx::Text`, cursor unit,
-   `InputPanel` reset/update và `filterAndAccept()` trước khi đổi cách gọi.
-   `updatePreedit()` hiện đặt cursor bằng `preeditStr.size()` (byte UTF-8),
-   trong khi core `ProcessResult::cursor` tính số code point nhưng adapter
-   hiện không dùng giá trị đó; xác minh API yêu cầu đơn vị nào và tạo test Unicode
-   phù hợp trước khi sửa.
-3. Giảm cập nhật thừa/chỉ cập nhật thành phần thay đổi nếu Fcitx API cho phép
-   và trace chứng minh có lợi. Không bỏ cập nhật bắt buộc của client hay làm
-   preedit stale để giảm số lần gọi.
-4. Kiểm chứng phím được consume/forward đúng, commit không mất/nhân đôi, input
-   panel/client preedit sạch khi reset/activate/deactivate/focus change.
-5. Đo lại end-to-end trên cùng client/capability; giữ thay đổi chỉ khi cải thiện
-   có thể lặp lại.
+#### P004 — Giữ dữ liệu code point qua các helper phonology
+
+**Observation:** `canGrow()` đưa dữ liệu qua `bare32()`, sau đó đổi các
+substring `u32string` về UTF-8 để gọi `isOnsetPrefix()`/`isRhymePrefix()`;
+`isRhymePrefix()` tiếp tục mã hóa/giải mã cho nucleus/vowel checks. Bên cạnh
+đó `unicode::normalize()` chuyển output ICU thành UTF-8 rồi lại decode thành
+code points. Đây là các lượt chuyển đổi trên đường chạy mỗi phím, không phải
+chỉ data boundary Fcitx.
+
+**Hypothesis:** Giữ prefix/rhyme checks trên `u32string` xuyên suốt, và đổi
+output `Normalizer2` trực tiếp sang code points sẽ bỏ các vòng encode/decode
+lặp, giảm median và p95 Telex/VNI mà không đổi API UTF-8 hay quy tắc Unicode.
+
+**Change:** Thêm chuyển đổi helper `UnicodeString` ↔ `u32string`, normalize
+trực tiếp sang code points, dùng bare prefix/rhyme helpers trong `canGrow()`,
+và bổ sung regression so sánh NFD của string-vs-codepoint inputs.
+
+**Measurement:** Release GCC 16.2.1, project `-O3`, cùng dictionary/workload,
+5 warm-up + 30×100 chuỗi, 7 cặp chạy xen kẽ. Telex `tieengs`: median
+11,201→5,959 ns (-46.8%), p95 25,033→16,724 ns (-33.2%); `dduowngf` median
+11,731→6,515 (-44.5%), p95 27,023→18,958 (-29.8%). VNI `du7ng2` median
+8,869→5,337 (-39.8%), p95 21,573→15,758 (-27.0%); `a8` median
+10,457→8,356 (-20.1%), p95 11,239→8,902 (-20.8%). Backspace median giảm
+18.7%; long input giảm 45.6%. Plain literal tăng 3 ns (169→172 ns, +1.8%),
+ở mức latency rất nhỏ. Các lượt đo có dải median không chồng lấp ở workload
+Telex/VNI có dấu.
+
+**Decision: KEEP.** Cải thiện lặp lại, rõ ràng ở luồng gõ dấu và tail latency;
+regression tests/benchmark outputs pass. Đây chỉ là engine `processKey()`
+latency, không phải Fcitx UI end-to-end.
+
+Các cache reconstruction, bảng precompute phonology và dictionary lookup sẵn
+có trong source không được mở rộng khi profile/benchmark chưa chứng minh lợi ích.
+
+### Giai đoạn 3 — Tối ưu adapter/UI Fcitx5 theo số liệu — chưa tối ưu vì thiếu E2E measurement
+
+Không thay đổi `VipyState::updatePreedit()`/key handling: chưa có adapter/UI
+trace end-to-end để xác nhận bottleneck hoặc chứng minh lợi ích.
+
+Đã kiểm tra header Fcitx5 `fcitx/text.h`: `Text::setCursor()` dùng byte offset;
+`preeditStr.size()` trong adapter đúng với API. Core result cursor tính code
+point nên không dùng thay trực tiếp. Addon được build thành công ở Debug và
+Release với native flags OFF/ON. Chưa kiểm tra live interaction/UI của module
+branch này vì Fcitx đang hoạt động bằng module đã cài; không restart/ghi đè
+server người dùng.
 
 Không thêm thread/asynchronous processing cho từng phím nếu chưa có vấn đề
 được đo và mô hình đồng bộ/lifetime Fcitx đã được thiết kế rõ. Xử lý phím đồng
 bộ giúp giữ thứ tự event; thay đổi sang async có rủi ro UX/concurrency lớn và
 không phải mục tiêu mặc định.
 
-### Giai đoạn 4 — Native packaging, cấu hình và vòng đời
+### Giai đoạn 4 — Native packaging, cấu hình và vòng đời — phần source/build đã xác minh
 
-Rà soát theo checklist tương thích trước khi sửa:
+Đã thực hiện các thay đổi native/config liên quan có bằng chứng:
 
-* Addon được đăng ký, load on demand, metadata `Addon`/`InputMethod` và entry
-  cài đặt khớp với tên module/config.
-* Mọi state composition vẫn gắn với input context; đổi cấu hình/mode commit
-  hoặc reset theo invariant N001 trong `IMPORTANT_NOTES.md`.
-* Chuyển tiếp phím không được addon xử lý; modifier/release, keypad, navigation,
-  Escape, Backspace, Enter/Space, dấu câu được kiểm thử trong Fcitx thật.
-* Preedit hỗ trợ cả client có `CapabilityFlag::Preedit` lẫn fallback panel;
-  cursor Unicode, underline/format và reset UI hoạt động nhất quán.
-* Dictionary, macro, icon và config paths phù hợp XDG/Fcitx packaging, có kiểm
-  tra lỗi/diagnostic khi tài nguyên cần thiết không nạp được. Cần phân biệt
-  “spell-check không thể hoạt động do thiếu dictionary” với từ hợp lệ.
-* Cài đặt module dùng `${FCITX_INSTALL_ADDONDIR}`, config dùng các thư mục
-  Fcitx, data dùng `${VIPY_DATA_DIR}`, và install prefix có thể override.
-* Tùy chọn `VIPY_ENABLE_NATIVE_OPTIMIZATIONS` vẫn OFF mặc định cho package
-  portable; đo riêng cấu hình native CPU/LTO chỉ cho binary dùng trên máy build.
+* Dictionary mặc định nay ưu tiên `$XDG_CONFIG_HOME/fcitx5-vipy/data/`, sau đó
+  `~/.config/fcitx5-vipy/data/`, trước system/build data; `FCITX_TELEX_DICT`
+  vẫn override. README đã đồng bộ.
+* Nếu dictionary thiếu, Fcitx adapter cảnh báo một lần rằng core spell-check sẽ
+  chấp nhận mọi từ; test bao phủ user XDG, HOME và missing dictionary.
+* Regression sửa stale raw fallback sau Backspace; commit giờ dùng composition
+  hiện tại sau khi raw keystrokes mất đồng bộ.
+* Đã xác nhận `fcitx::Text::setCursor()` unit là byte và build module `vipy`.
+* Build targets vẫn dùng Fcitx install/config/data paths hiện có; không thay
+  `-march=native`/LTO mặc định OFF.
 
-Giai đoạn này là compatibility/correctness, không tự động được tính là tối ưu
-độ trễ. Cần issue/đo riêng nếu có claim hiệu năng.
+**Chưa xác minh live:** load module branch này vào isolated Fcitx daemon, client
+preedit/fallback, focus, config/mode, key forwarding và actual UI update. Staged
+package cài đúng đường dẫn nhưng ba lần isolated activation không discover
+`vi-vipy`; cần harness/profile hợp lệ. Không thay instance hiện đang chạy.
 
-### Giai đoạn 5 — So sánh build flags
+### Giai đoạn 5 — So sánh build flags — đã đo
 
-Chỉ benchmark cờ build sau khi có baseline cấu hình hiện tại:
+So sánh portable Release và `VIPY_ENABLE_NATIVE_OPTIMIZATIONS=ON`, năm lượt
+xen kẽ cùng workload. Native flags cải thiện nhẹ một số Telex/VNI median
+(-0.50% đến -2.38%), nhưng `plain-literal` tăng +35.84% (median tuyệt đối vài
+trăm ns), commit spell-check tăng +7.32%, commit không spell-check +2.67%, và
+macro key processing +2.48%. Module giảm từ 358,472 xuống 272,216 bytes trên
+máy này; cả hai cấu hình build và test thành công. Do ảnh hưởng latency không
+nhất quán và CPU matrix chưa có, `VIPY_ENABLE_NATIVE_OPTIMIZATIONS` vẫn OFF
+mặc định; không tuyên bố các flags này tối ưu phổ quát.
 
-1. Giữ nguyên source, compiler, dữ liệu và workload; so build mặc định với
-   build bật `VIPY_ENABLE_NATIVE_OPTIMIZATIONS`.
-2. Ghi `-O3`, `-march=native`, LTO thực tế, thời gian build, kích thước module,
-   latency/throughput và kết quả correctness.
-3. Không dùng kết quả build `-march=native` để khẳng định cải thiện trên CPU
-   khác; không bật cờ này trong release portable nếu không có matrix máy đích
-   và chính sách package rõ ràng.
-4. Giữ cờ tối ưu tùy chọn chỉ khi metric mục tiêu cải thiện đáng kể, không có
-   lỗi tương thích/size/build unacceptable và lợi ích đúng với use case local.
+### Giai đoạn 6 — Xác nhận cuối và cập nhật tài liệu — source checks hoàn tất; UI E2E còn pending
 
-### Giai đoạn 6 — Xác nhận cuối và cập nhật tài liệu
-
-* Chạy build sạch/relevant build, `ctest`, regression Unicode/Telex/VNI, và
-  kiểm tra thủ công trên Fcitx5 cho các client/capability đã xác định.
-* Chạy lại benchmark cùng protocol; báo median và percentile, số lượt, độ phân
-  tán, thay đổi tuyệt đối/tương đối, môi trường và commit/source state.
-* Kiểm tra CPU/RAM/startup/config reload nếu thay đổi chạm tới các metric đó;
-  không tuyên bố cải thiện chỉ từ metric không liên quan.
-* Rà `git diff`, xác nhận không có thay đổi ngoài phạm vi.
-* Cập nhật `Agent/IMPORTANT_NOTES.md`: Performance Records chỉ ghi số liệu đo
-  thật; thêm BOTTLENECK/BASELINE/OPTIMIZATION khi đủ chứng cứ; Failed Approaches
-  chỉ ghi hướng đã thử và kết quả thực; cập nhật Warning nếu đã được giải quyết.
-* Nếu có thay đổi API/hành vi/package behavior, đồng bộ README/config docs
-  trong cùng thay đổi.
+* Debug build addon + benchmark + regression; CTest 4/4 pass.
+* Release portable và native/LTO build addon + benchmark + tests; CTest 4/4
+  pass ở cả hai cấu hình.
+* Build toàn bộ targets và stage install thành công; staged module, addon/input
+  method metadata, dictionary/macro và icon assets nằm tại các Fcitx paths dự
+  kiến. `ldd -r` không báo unresolved dependency trên cả hai module.
+* Cold constructor: 30 process mỗi bản, cùng explicit dictionary; baseline
+  median 24.50 ms/p95 27.57 ms, current 23.77 ms/p95 26.75 ms. Dải min/max
+  rộng/chồng lấp; không đủ cơ sở tuyên bố startup nhanh hơn.
+* `Agent/IMPORTANT_NOTES.md` ghi baseline, P004, rejected approaches, build
+  flag decision, warnings và verified cursor API; README đồng bộ
+  XDG/CMake/benchmark.
+* End-to-end UI/client test vẫn pending; ba lần smoke test không discover staged
+  input method, chi tiết F004. Không claim verified runtime integration.
 
 ## 6. Cổng quyết định (go/no-go)
 
@@ -286,13 +316,15 @@ Chỉ benchmark cờ build sau khi có baseline cấu hình hiện tại:
 
 ## 7. Thứ tự ưu tiên và phạm vi thay đổi
 
-1. Tạo baseline + profiler/tracing tối thiểu; chưa thay logic production.
-2. Phân loại và chốt correctness của Backspace/raw commit; chỉ sửa nếu hành vi
-   hiện tại không đúng mong muốn đã thống nhất.
-3. Tối ưu hotspot engine đã đo, từng thay đổi một.
-4. Tối ưu Fcitx adapter/UI chỉ khi end-to-end trace xác nhận.
-5. Rà native lifecycle/packaging và xác nhận trên Fcitx5.
-6. Đánh giá build flags riêng, giữ portable default.
+1. **Hoàn tất:** Baseline engine, benchmark/profile, Unicode representation
+   optimization P004, Backspace correction, XDG dictionary priority,
+   missing-data warning, Release flag comparison.
+2. **Đã đo:** direct suffix rewrite bị benchmark bác bỏ; tối ưu Unicode giữ
+   lại vì benchmark lặp cho thấy cải thiện lớn. Build flags native/LTO vẫn OFF
+   mặc định do không cải thiện nhất quán.
+3. **Pending:** E2E Fcitx/client trace và live behavior của branch module trong
+   isolated daemon. Các claim hiệu năng hiện chỉ giới hạn ở engine-only.
 
-Kế hoạch này không phê duyệt trước bất kỳ thay đổi code cụ thể nào. Mỗi thay
-đổi phải bắt đầu bằng quan sát đo được và có quyết định KEEP/REJECT sau đo lại.
+Mọi optimization engine/flag được quyết định theo benchmark và giữ portable
+default. Không gọi toàn bộ native end-to-end “xác minh xong” cho tới khi bước
+Fcitx isolated E2E được chạy; không dùng phép đo engine để đại diện UI latency.

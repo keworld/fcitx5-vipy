@@ -33,7 +33,7 @@ private:
     std::string macroFile_;
     bool loneW_=true, spellCheck_=true, macroEnabled_=true, autoDecompose_=true;
     std::string base_,literal_,preedit_,raw_;
-    bool lonePending_=false;
+    bool lonePending_=false, rawFallbackValid_=true;
     // Cache memoization cho reconstruction — tránh gọi lặp lại trên cùng từ
     mutable std::string reconCacheKey_;
     mutable std::string reconCacheVal_;

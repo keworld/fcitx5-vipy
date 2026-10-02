@@ -14,6 +14,7 @@ endif()
 # -march=native / -flto được bật tùy chọn để dễ publish trên máy local mà không
 # ép buộc mọi distro/CI đều phải build theo CPU target cụ thể.
 option(VIPY_ENABLE_NATIVE_OPTIMIZATIONS "Enable native CPU tuning and LTO for local release builds" OFF)
+option(VIPY_BUILD_BENCHMARKS "Build standalone Vietnamese input latency benchmarks" OFF)
 
 add_compile_options(-O3 -fvisibility=hidden -fvisibility-inlines-hidden)
 if(VIPY_ENABLE_NATIVE_OPTIMIZATIONS)
@@ -48,4 +49,32 @@ if(BUILD_TESTING)
             VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
     target_link_libraries(vipy-vietnamese-regression PRIVATE ICU::uc ICU::i18n)
     add_test(NAME vipy-vietnamese-regression COMMAND vipy-vietnamese-regression)
+
+    add_executable(vipy-dictionary-path-regression
+            tests/dictionary_path_regression.cpp
+            src/vietnamese/syllable_dict.cpp)
+    target_include_directories(vipy-dictionary-path-regression PRIVATE src)
+    target_compile_definitions(vipy-dictionary-path-regression PRIVATE
+            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data/dict")
+    target_link_libraries(vipy-dictionary-path-regression PRIVATE ICU::uc ICU::i18n)
+    add_test(NAME vipy-dictionary-xdg-path
+            COMMAND vipy-dictionary-path-regression xdg)
+    add_test(NAME vipy-dictionary-home-path
+            COMMAND vipy-dictionary-path-regression home)
+    add_test(NAME vipy-dictionary-missing
+            COMMAND vipy-dictionary-path-regression missing)
+endif()
+
+if(VIPY_BUILD_BENCHMARKS)
+    add_executable(vipy-vietnamese-benchmark
+            tests/vietnamese_benchmark.cpp
+            src/vietnamese/vietnamese_phonology.cpp
+            src/vietnamese/input_schema.cpp
+            src/vietnamese/syllable_dict.cpp
+            src/vietnamese/macro.cpp
+            src/vietnamese/vietnamese_input_method.cpp)
+    target_include_directories(vipy-vietnamese-benchmark PRIVATE src)
+    target_compile_definitions(vipy-vietnamese-benchmark PRIVATE
+            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+    target_link_libraries(vipy-vietnamese-benchmark PRIVATE ICU::uc ICU::i18n)
 endif()

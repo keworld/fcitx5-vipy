@@ -16,6 +16,9 @@ static std::string type(VietnameseInputMethod &engine, const std::string &keys) 
 }
 
 int main() {
+    assert(vipy::unicode::nfd(U"ế") == vipy::unicode::nfd("ế"));
+    assert(vipy::unicode::nfd(U"đường") == vipy::unicode::nfd("đường"));
+
     VietnamesePhonology phon;
     assert(phon.placeTone("tiêng", 1) == "tiếng");
     assert(phon.placeMark("duong", 3) == "dương");
@@ -24,6 +27,14 @@ int main() {
     assert(phon.placeMark("DUONG", 3) == "DƯƠNG");
     assert(phon.isValidShape("tiếng"));
     assert(phon.isValidShape("đường"));
+    assert(phon.isValidShape("sách"));
+    assert(phon.isValidShape("cánh"));
+    assert(phon.isValidShape("sang"));
+    assert(phon.isValidShape("cam"));
+    assert(phon.isValidShape("cáp"));
+    assert(phon.isValidShape("cát"));
+    assert(phon.isValidShape("ác"));
+    assert(!phon.isValidShape("sax"));
     assert(!phon.isValidShape("iêuc"));
 
     VietnameseInputMethod telex;
@@ -92,13 +103,13 @@ int main() {
     bsEngine.processKey("BackSpace");
     assert(bsEngine.preedit() == "");
 
-    // --- BackSpace làm raw_ lệch khỏi base_: commit sau backspace không được ra "rác" ---
+    // --- BackSpace làm raw_ lệch khỏi preedit: commit phải dùng nội dung đang hiển thị ---
     VietnameseInputMethod desyncEngine;
     assert(type(desyncEngine, "tieensfjs") == "tiến");
     desyncEngine.processKey("BackSpace");
     assert(desyncEngine.preedit() == "tiế");
     std::string committed = desyncEngine.commitText();
-    assert(committed == "tieensfj"); // <-- nếu assert này PASS, tức bug xảy ra ĐÚNG NHƯ DỰ ĐOÁN
+    assert(committed == "tiế");
 
     std::cout << "Vietnamese regression tests passed\n";
 }

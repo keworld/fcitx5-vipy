@@ -6,6 +6,7 @@
 #include <set>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 
 namespace vipy::vietnamese {
 
@@ -41,7 +42,7 @@ const std::vector<U32> vowelsRaw = {
 
 U32 stripCombining(const U32 &s) {
     U32 out;
-    for (char32_t cp : nfd(toUtf8(s))) {
+    for (char32_t cp : nfd(s)) {
         if (!unicode::isCombining(cp)) {
             out.push_back(cp);
         }
@@ -138,6 +139,40 @@ bool prefixOf(const U32 &s, const std::vector<U32> &sortedList) {
             return v.substr(0, n) < p;
         });
     return it != sortedList.end() && it->rfind(s, 0) == 0;
+}
+
+bool isNucleusPrefixBare(const U32 &s) {
+    if (s.empty()) {
+        return false;
+    }
+    for (const U32 &vowel : tables().bareVowels) {
+        if (vowel.rfind(s, 0) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool isVowelBare(const U32 &s) {
+    const auto &bareVowels = tables().bareVowels;
+    return std::find(bareVowels.begin(), bareVowels.end(), s) !=
+           bareVowels.end();
+}
+
+bool isRhymePrefixBare(const U32 &s) {
+    if (isNucleusPrefixBare(s)) {
+        return true;
+    }
+
+    for (size_t i = 1; i < s.size(); ++i) {
+        const auto vowel = s.substr(0, i);
+        const auto final = s.substr(i);
+        if ((isVowelBare(vowel) || isNucleusPrefixBare(vowel)) &&
+            prefixOf(final, finals)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 U32 lower(const std::string &s) {
@@ -262,34 +297,12 @@ bool VietnamesePhonology::isOnsetPrefix(const std::string &s) const {
 
 bool VietnamesePhonology::isNucleusPrefix(const std::string &s) const {
     auto x = bare32(lower(s));
-    if (x.empty()) return false;
-
-    // Tối ưu: dùng bareVowels precomputed thay vì bare32(v) mỗi vòng lặp
-    for (const U32 &v : tables().bareVowels) {
-        if (v.rfind(x, 0) == 0) {
-            return true;
-        }
-    }
-    return false;
+    return isNucleusPrefixBare(x);
 }
 
 bool VietnamesePhonology::isRhymePrefix(const std::string &s) const {
     auto x = bare32(lower(s));
-
-    if (isNucleusPrefix(toUtf8(x))) {
-        return true;
-    }
-
-    for (size_t i = 1; i < x.size(); ++i) {
-        auto vp = x.substr(0, i);
-        auto fp = x.substr(i);
-
-        bool is_valid_vowel = isVowel(toUtf8(vp)) || isNucleusPrefix(toUtf8(vp));
-        if (is_valid_vowel && prefixOf(fp, finals)) {
-            return true;
-        }
-    }
-    return false;
+    return isRhymePrefixBare(x);
 }
 
 bool VietnamesePhonology::isValidShape(const std::string &s) const {
@@ -335,15 +348,18 @@ bool VietnamesePhonology::canGrow(const std::string &s) const {
     auto onset = onsetOf(b);
     if (onset.empty()) {
         for (int n : {3, 2, 1}) {
-            if (n <= static_cast<int>(b.size()) && isOnsetPrefix(toUtf8(b.substr(0, n)))) {
-                onset = b.substr(0, n);
-                break;
+            if (n <= static_cast<int>(b.size())) {
+                auto prefix = b.substr(0, n);
+                if (prefixOf(prefix, onsets)) {
+                    onset = std::move(prefix);
+                    break;
+                }
             }
         }
     }
 
     auto rest = b.substr(onset.size());
-    return rest.empty() || isRhymePrefix(toUtf8(rest));
+    return rest.empty() || isRhymePrefixBare(rest);
 }
 
 int VietnamesePhonology::wordTone(const std::string &s) const {
@@ -434,7 +450,7 @@ std::string VietnamesePhonology::transformTone(const std::string &s, int tone) c
         return s;
     }
 
-    U32 nfdChar = nfd(toUtf8({no[idx]}));
+    U32 nfdChar = nfd(U32{no[idx]});
     nfdChar.push_back(tones[tone - 1]);
     no[idx] = fromUtf8(nfc(toUtf8(nfdChar)))[0];
 

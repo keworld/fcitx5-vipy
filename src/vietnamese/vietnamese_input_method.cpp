@@ -72,6 +72,7 @@ void VietnameseInputMethod::reset() {
     preedit_.clear();
     raw_.clear();
     lonePending_ = false;
+    rawFallbackValid_ = true;
 }
 
 void VietnameseInputMethod::sync() {
@@ -151,6 +152,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
         }
         sync();
         lonePending_ = false;
+        rawFallbackValid_ = false;
         return result(true);
     }
 
@@ -224,6 +226,8 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
 
 std::string VietnameseInputMethod::commitText() const {
     std::string text = preedit_;
+    const std::string &fallback =
+        rawFallbackValid_ && !raw_.empty() ? raw_ : text;
     bool invalid = false;
 
     if (!base_.empty()) {
@@ -235,14 +239,15 @@ std::string VietnameseInputMethod::commitText() const {
     if (autoDecompose_ && invalid) {
         //Chỉ xả dấu nếu text thực sự có dấu/thanh điệu để xả.
         std::string bareText = phon_.bare(text);
-        text = (bareText == text) ? text : (raw_.empty() ? text : raw_);
+        text = (bareText == text) ? text : fallback;
     } else if (spellCheck_ && invalid)
-        text = raw_.empty() ? text : raw_;
+        text = fallback;
 
     // Áp dụng macro
     text = applyMacro(text, macros_, macroEnabled_);
 
-    if (text == preedit_ && raw_ != preedit_ && macroEnabled_) {
+    if (text == preedit_ && rawFallbackValid_ && raw_ != preedit_ &&
+        macroEnabled_) {
         auto m = applyMacro(raw_, macros_, true);
         if (m != raw_)
             text = m;

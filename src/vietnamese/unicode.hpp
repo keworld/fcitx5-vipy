@@ -9,8 +9,7 @@
 
 namespace vipy::unicode {
 
-inline std::u32string fromUtf8(const std::string &value) {
-    icu::UnicodeString text = icu::UnicodeString::fromUTF8(value);
+inline std::u32string fromUnicode(const icu::UnicodeString &text) {
     std::u32string result;
     for (int32_t i = 0; i < text.length();) {
         UChar32 cp = text.char32At(i);
@@ -20,9 +19,20 @@ inline std::u32string fromUtf8(const std::string &value) {
     return result;
 }
 
-inline std::string toUtf8(const std::u32string &value) {
+inline icu::UnicodeString toUnicode(const std::u32string &value) {
     icu::UnicodeString text;
-    for (char32_t cp : value) text.append(static_cast<UChar32>(cp));
+    for (char32_t cp : value) {
+        text.append(static_cast<UChar32>(cp));
+    }
+    return text;
+}
+
+inline std::u32string fromUtf8(const std::string &value) {
+    return fromUnicode(icu::UnicodeString::fromUTF8(value));
+}
+
+inline std::string toUtf8(const std::u32string &value) {
+    icu::UnicodeString text = toUnicode(value);
     std::string result;
     text.toUTF8String(result);
     return result;
@@ -35,9 +45,17 @@ inline std::u32string normalize(const std::string &value, bool nfd) {
     icu::UnicodeString input = icu::UnicodeString::fromUTF8(value);
     icu::UnicodeString output;
     normalizer->normalize(input, output, status);
-    std::string utf8;
-    output.toUTF8String(utf8);
-    return fromUtf8(utf8);
+    return fromUnicode(output);
+}
+
+inline std::u32string normalize(const std::u32string &value, bool nfd) {
+    UErrorCode status = U_ZERO_ERROR;
+    const auto *normalizer = nfd ? icu::Normalizer2::getNFDInstance(status)
+                                 : icu::Normalizer2::getNFCInstance(status);
+    icu::UnicodeString input = toUnicode(value);
+    icu::UnicodeString output;
+    normalizer->normalize(input, output, status);
+    return fromUnicode(output);
 }
 
 inline std::string nfc(const std::string &value) {
@@ -45,6 +63,10 @@ inline std::string nfc(const std::string &value) {
 }
 
 inline std::u32string nfd(const std::string &value) {
+    return normalize(value, true);
+}
+
+inline std::u32string nfd(const std::u32string &value) {
     return normalize(value, true);
 }
 

@@ -3,9 +3,11 @@
 #include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
+#include <fcitx-utils/log.h>
 
 #include <cstdlib>
 #include <filesystem>
+#include <mutex>
 
 namespace vipy::fcitx_wrapper {
 namespace {
@@ -85,6 +87,13 @@ std::string macroFilePath() {
 
 VipyState::VipyState(VipyConfig *config, fcitx::InputContext *ic)
     : engine_(*config->inputMethod), config_(*config), ic_(ic) {
+    static std::once_flag dictionaryWarning;
+    std::call_once(dictionaryWarning, [] {
+        if (!vietnamese::SyllableDict::instance().available()) {
+            FCITX_WARN() << "Vipy could not load a Vietnamese spelling "
+                            "dictionary; spell checking will accept all words";
+        }
+    });
     syncConfig();
 }
 
