@@ -39,6 +39,39 @@ nội bộ sau đó giảm latency engine rõ rệt và được giữ theo benc
 | Test | `vipy-vietnamese-regression` bao phủ Telex/VNI, dấu, macro, spell-check, auto-decompose, final endings và Backspace; thêm hai regression executable cho dictionary XDG/HOME/missing. | Bug commit raw stale sau Backspace đã sửa: khi raw không còn đáng tin, commit dùng nội dung composition hiện tại. |
 | Fcitx cursor | `fcitx::Text::setCursor()` trong header Fcitx5 được định nghĩa theo byte; adapter dùng `preeditStr.size()`. | Giữ cách tính byte UTF-8 ở adapter. `ProcessResult` không cần mang preedit/cursor vì adapter lấy preedit trực tiếp từ engine và tự tính cursor đúng đơn vị. |
 
+### Sơ đồ luồng xử lý phonology
+
+```text
+Fcitx KeyEvent
+  -> VipyState::keyEvent (lọc release/modifier, KeySym -> key token)
+  -> VietnameseInputMethod::processKey
+       -> special key: commit/reset, Escape, Backspace, navigation
+       -> ASCII key: raw_ += key
+            -> literal đang mở: nối literal
+            -> InputSchema::match(base_, key)
+                 -> Tone: wordTone -> hasVowel + canGrow -> placeTone
+                 -> Mark: stripTone + wordMark + vowelComponents
+                           -> pair lookup + canPlaceMark/markPosition
+                           -> placeMark hoặc ToggleMark/ToggleTone
+                 -> None/LoneW
+            -> canGrow(word + key) nếu action None
+            -> reconstructCached(word)
+                 -> reconstruction: bare -> wordMark/placeMark -> wordTone/placeTone
+            -> sync(base_ + literal_) -> preedit_
+  -> ProcessResult(consumed, commit)
+  -> VipyState đọc engine.preedit(), gọi commitString/updatePreedit
+
+Commit path:
+  commitText -> dictionary validity (spell-check) hoặc isValidShape
+             -> decomposition/raw fallback -> macro expansion
+```
+
+`isValidShape()` bắt đầu bằng `stripTone()`, mà bên trong đã NFD-normalize input
+và NFC-normalize kết quả; không cần NFC-normalize input trước đó. Trái lại,
+`validToneIndex()` cần NFC text vì chỉ số code point của nguyên âm được dùng
+để thay dấu thanh, nên không được bỏ normalize ở đường đó mà không có chứng minh
+tương đương riêng.
+
 ## 3. Nguyên tắc bắt buộc
 
 1. Tuân thủ chu trình: **đo baseline → xác định bottleneck → ghi giả thuyết →
@@ -300,6 +333,32 @@ median giảm 4.8–8.5%; long input giảm 12.1% median. Plain literal thay đ�
 phải chạy cả Debug (assertions hoạt động) lẫn Release. Đo vẫn là engine-only,
 không bao gồm adapter/UI Fcitx.
 
+#### P007 — Bỏ NFC đầu vào dư thừa trước `stripTone()` trong `isValidShape()`
+
+**Observation:** `isValidShape()` gọi `nfc(s)` rồi gọi `stripTone()`. Nhưng
+`stripTone()` phân rã đầu vào bằng NFD, bỏ tone combining marks, rồi dựng lại
+NFC. NFC đầu tiên vì thế bị phân rã ngay và không ảnh hưởng kết quả.
+
+**Hypothesis:** Gọi `stripTone(s)` trực tiếp bỏ một lượt ICU normalization,
+giữ nguyên byte/codepoint sequence ở `noTone`, và giảm latency commit nhánh
+spell-check tắt, nơi `commitText()` kiểm tra phonological shape.
+
+**Change:** Bỏ `nfc(s)` ở đầu `isValidShape()`; giữ nguyên lower, bare shape,
+onset/rhyme/final validation. Thêm regressions cho cùng từ tiếng Việt dạng
+precomposed và NFD decomposed, cả shape hợp lệ lẫn không hợp lệ.
+
+**Measurement:** Portable Release GCC 16.2.1, project `-O3`, 5 warm-up +
+30×100 chuỗi, 7 cặp chạy xen kẽ. Commit spell-check tắt:
+2,347→2,054 ns median (-12.48%), p95 2,477→2,133 ns (-13.89%), cải thiện cả
+7/7 cặp. Commit macro 1,298→1,079 ns (-16.87%), p95 -16.79%; commit không
+macro 1,288→1,046 ns (-18.79%), p95 -17.81%; đều cải thiện 7/7. Nhánh
+spell-check bật vốn tra dictionary thay vì `isValidShape()` nên kết quả gần
+như không đổi, đúng theo giả thuyết.
+
+**Decision: KEEP.** Tương đương được củng cố bởi test NFD/NFC; lợi ích tập
+trung đúng nhánh shape-validation commit, không gán tăng tốc cho các workload
+không gọi hàm này.
+
 ### Giai đoạn 3 — Adapter/UI Fcitx5 — chưa tối ưu UI vì thiếu E2E measurement
 
 Không thay đổi `VipyState::updatePreedit()`/key handling: chưa có adapter/UI
@@ -356,18 +415,18 @@ mặc định; không tuyên bố các flags này tối ưu phổ quát.
 ### Giai đoạn 6 — Xác nhận cuối và cập nhật tài liệu — source checks hoàn tất; UI latency E2E còn pending
 
 * Debug build addon + benchmark + regression; CTest 4/4 pass (assertions enabled,
-  includes uppercase Telex mark, Lone-W fallback, non-ASCII lowercase fallback
-  and result consumed/commit checks).
+  includes uppercase Telex mark, Lone-W fallback, non-ASCII lowercase fallback,
+  result consumed/commit checks, and precomposed/decomposed shape validation).
 * Release portable và native/LTO build addon + benchmark + tests; CTest 4/4
-  pass ở cả hai cấu hình. P005/P006 built and tested in Debug, portable Release
-  and native/LTO Release.
+  pass ở cả hai cấu hình. P005/P006/P007 built and tested in Debug, portable
+  Release and native/LTO Release.
 * Build toàn bộ targets và stage install thành công; staged module, addon/input
   method metadata, dictionary/macro và icon assets nằm tại các Fcitx paths dự
   kiến. `ldd -r` không báo unresolved dependency trên cả hai module.
 * Cold constructor: 30 process mỗi bản, cùng explicit dictionary; baseline
   median 24.50 ms/p95 27.57 ms, current 23.77 ms/p95 26.75 ms. Dải min/max
   rộng/chồng lấp; không đủ cơ sở tuyên bố startup nhanh hơn.
-* `Agent/IMPORTANT_NOTES.md` ghi baseline, P004/P005/P006, rejected approaches,
+* `Agent/IMPORTANT_NOTES.md` ghi baseline, P004/P005/P006/P007, rejected approaches,
   build flag decision, warnings và verified cursor API; README đồng bộ
   XDG/CMake/benchmark.
 * Người dùng xác nhận bản đã cài gõ ổn và Fcitx hiện báo `vi-vipy`; adapter/UI
@@ -387,14 +446,13 @@ mặc định; không tuyên bố các flags này tối ưu phổ quát.
 
 ## 7. Thứ tự ưu tiên và phạm vi thay đổi
 
-1. **Hoàn tất:** Baseline engine, benchmark/profile, Unicode representation
-   optimization P004, bỏ result/preedit/cursor payload dư thừa P005, ASCII
-   InputSchema key fast-path P006, Backspace correction, XDG dictionary
-   priority, missing-data warning, Release flag comparison. Người dùng xác nhận
-   bản đang cài hoạt động tốt.
-2. **Đã đo:** direct suffix rewrite bị benchmark bác bỏ; tối ưu Unicode,
-   result contract và ASCII schema dispatch giữ lại theo benchmark lặp.
-   Build flags native/LTO vẫn OFF mặc định do không cải thiện nhất quán.
+1. **Hoàn tất:** Baseline engine, flow map phonology, P004/P005/P006/P007,
+   Backspace correction, XDG dictionary priority, missing-data warning,
+   Release flag comparison. Người dùng xác nhận bản đang cài hoạt động tốt.
+2. **Đã đo:** direct suffix rewrite và `canPlaceMark()` rewrite bị benchmark
+   bác bỏ; Unicode path, result contract, ASCII schema dispatch và NFC
+   simplification trong `isValidShape()` giữ lại theo bằng chứng. Build flags
+   native/LTO vẫn OFF mặc định do không cải thiện nhất quán.
 3. **Pending:** E2E Fcitx/client latency trace. Runtime cài đặt được người dùng
    xác nhận hoạt động, nhưng các claim hiệu năng định lượng vẫn chỉ giới hạn ở
    engine-only; chưa đo event-to-UI.

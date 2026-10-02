@@ -306,7 +306,7 @@ bool VietnamesePhonology::isRhymePrefix(const std::string &s) const {
 }
 
 bool VietnamesePhonology::isValidShape(const std::string &s) const {
-    auto noTone = fromUtf8(unicode::lower(stripTone(nfc(s))));
+    auto noTone = fromUtf8(unicode::lower(stripTone(s)));
     auto b = bare32(noTone);
 
     if (b.empty()) return false;

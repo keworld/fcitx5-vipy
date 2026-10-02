@@ -25,6 +25,13 @@ int main() {
     assert(phon.placeMark("d", 4) == "đ");
     assert(phon.placeTone("TIÊNG", 1) == "TIẾNG");
     assert(phon.placeMark("DUONG", 3) == "DƯƠNG");
+    assert(phon.canPlaceMark("a", 1));
+    assert(phon.canPlaceMark("A", 1));
+    assert(phon.canPlaceMark("e", 2));
+    assert(phon.canPlaceMark("o", 3));
+    assert(phon.canPlaceMark("d", 4));
+    assert(!phon.canPlaceMark("s", 1));
+    assert(!phon.canPlaceMark("a", 5));
     assert(phon.isValidShape("tiếng"));
     assert(phon.isValidShape("đường"));
     assert(phon.isValidShape("sách"));
@@ -36,6 +43,12 @@ int main() {
     assert(phon.isValidShape("ác"));
     assert(!phon.isValidShape("sax"));
     assert(!phon.isValidShape("iêuc"));
+    assert(phon.isValidShape(vipy::unicode::toUtf8(
+        vipy::unicode::nfd("đường"))));
+    assert(phon.isValidShape(vipy::unicode::toUtf8(
+        vipy::unicode::nfd("nguyễn"))));
+    assert(!phon.isValidShape(vipy::unicode::toUtf8(
+        vipy::unicode::nfd("iêuc"))));
 
     VietnameseInputMethod telex;
     assert(type(telex, "tieengs") == "tiếng");
