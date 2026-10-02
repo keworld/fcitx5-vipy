@@ -2,6 +2,7 @@
 #include "unicode.hpp"
 #include <algorithm>
 #include <cctype>
+#include <utility>
 
 namespace vipy::vietnamese {
 
@@ -80,13 +81,8 @@ void VietnameseInputMethod::sync() {
 }
 
 VietnameseInputMethod::ProcessResult
-VietnameseInputMethod::result(bool consumed, const std::string &commit) const {
-    return {
-        consumed,
-        commit,
-        preedit_,
-        static_cast<int>(unicode::fromUtf8(preedit_).size())
-    };
+VietnameseInputMethod::result(bool consumed, std::string commit) const {
+    return {consumed, std::move(commit)};
 }
 
 VietnameseInputMethod::ProcessResult
@@ -101,7 +97,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
             return result();
         auto c = commitText();
         reset();
-        return result(false, c);
+        return result(false, std::move(c));
     }
 
     // Phím điều hướng
@@ -114,7 +110,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
             return result();
         auto c = commitText();
         reset();
-        return result(false, c);
+        return result(false, std::move(c));
     }
 
     // Phím Escape: hủy preedit
@@ -132,7 +128,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
             return result();
         auto c = commitText();
         reset();
-        return result(false, c);
+        return result(false, std::move(c));
     }
 
     // Backspace: xóa ký tự
@@ -162,7 +158,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
             return result();
         auto c = commitText();
         reset();
-        return result(false, c);
+        return result(false, std::move(c));
     }
 
     raw_ += key;
@@ -179,7 +175,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
     ActionType action = ActionType::None;
 
     // Xử lý "w" đứng một mình (ư)
-    if (lonePending_ && unicode::lower(key) == "w") {
+    if (lonePending_ && (key == "w" || key == "W")) {
         auto u = unicode::fromUtf8(word);
         if (!u.empty())
             u.pop_back();

@@ -12,7 +12,7 @@
 namespace vipy::vietnamese {
 class VietnameseInputMethod {
 public:
-    struct ProcessResult { bool consumed=false; std::string commit,preedit; int cursor=0; };
+    struct ProcessResult { bool consumed=false; std::string commit; };
     explicit VietnameseInputMethod(InputMethod method = InputMethod::Telex);
     void setInputMethod(InputMethod);
     void setConfig(const std::string &, bool);
@@ -24,7 +24,7 @@ public:
     const std::string &preedit() const { return preedit_; }
 private:
     void sync();
-    ProcessResult result(bool consumed=false, const std::string &commit={}) const;
+    ProcessResult result(bool consumed=false, std::string commit={}) const;
     std::unique_ptr<InputSchema> schema_;
     InputMethod method_;
     VietnamesePhonology phon_;

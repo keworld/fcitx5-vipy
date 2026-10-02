@@ -34,9 +34,10 @@ nội bộ sau đó giảm latency engine rõ rệt và được giữ theo benc
 | Xử lý tiếng Việt | Biên engine/Fcitx vẫn nhận/trả UTF-8; nhánh phonology nội bộ dùng `u32string` khi đã decode để tra prefix/rhyme, còn ICU normalize trả trực tiếp code points thay vì round-trip kết quả qua UTF-8. | Benchmark cần bao gồm từ Telex/VNI có dấu và đường commit, không chỉ input ASCII đơn giản; tránh lặp encode/decode trong nested helpers. |
 | Kiểm tra chính tả | `SyllableDict` là singleton; `FCITX_TELEX_DICT` override tìm kiếm, nếu không thì XDG/HOME dictionary được ưu tiên trước system/build paths. Không tìm thấy dictionary thì core `isValidWord()` chấp nhận mọi từ; Fcitx adapter phát cảnh báo một lần. | Benchmark truyền cùng một file dictionary tường minh; test path cô lập xác minh XDG, HOME, precedence và trường hợp thiếu file. |
 | Macro | Nạp từ file và áp dụng khi commit; `VipyState::syncConfig()` gọi đặt file macro. | Đo riêng startup/config reload/commit có macro; không đưa I/O nạp file vào đường gõ nếu chưa có bằng chứng cần thiết. |
+| InputSchema ↔ Engine | Engine chỉ đưa token ASCII một ký tự vào `match()` sau kiểm tra `asciiAlnum()`, nhưng Schema gọi ICU lowercase; Telex fallback và nhánh lone-W của Engine lại lowercase token lần nữa. | Fast-path ASCII có ICU fallback giữ semantics Unicode công khai; đo Telex/VNI và uppercase/lone-W cùng regression. |
 | Cấu hình build | C++20; `-O3` được thêm mặc định; `-march=native` và LTO tùy chọn `VIPY_ENABLE_NATIVE_OPTIMIZATIONS`, mặc định OFF. Phụ thuộc Fcitx5 Core/Utils, ICU và `rsvg-convert`. | So sánh build phải ghi rõ cấu hình; không mặc định bật cờ CPU-specific cho build phân phối. |
 | Test | `vipy-vietnamese-regression` bao phủ Telex/VNI, dấu, macro, spell-check, auto-decompose, final endings và Backspace; thêm hai regression executable cho dictionary XDG/HOME/missing. | Bug commit raw stale sau Backspace đã sửa: khi raw không còn đáng tin, commit dùng nội dung composition hiện tại. |
-| Fcitx cursor | `fcitx::Text::setCursor()` trong header Fcitx5 được định nghĩa theo byte; adapter dùng `preeditStr.size()`. | Giữ cách tính hiện tại; không truyền trực tiếp `ProcessResult.cursor` (code point) vì khác đơn vị. |
+| Fcitx cursor | `fcitx::Text::setCursor()` trong header Fcitx5 được định nghĩa theo byte; adapter dùng `preeditStr.size()`. | Giữ cách tính byte UTF-8 ở adapter. `ProcessResult` không cần mang preedit/cursor vì adapter lấy preedit trực tiếp từ engine và tự tính cursor đúng đơn vị. |
 
 ## 3. Nguyên tắc bắt buộc
 
@@ -46,7 +47,7 @@ nội bộ sau đó giảm latency engine rõ rệt và được giữ theo benc
    build type/cờ, phiên bản Fcitx5/ICU, workload, dữ liệu dictionary/macro và
    số lần chạy.
 3. Mỗi lần chỉ thay một biến hiệu năng có ý nghĩa; không gộp tối ưu ICU, cache,
-   cập nhật UI và build flags trong một lượt.
+   InputSchema dispatch, cập nhật UI và build flags trong một lượt.
 4. Không thêm thư viện benchmark/runtime nếu C++ standard library và công cụ
    sẵn có đáp ứng phép đo. Benchmark không được chạy trong đường production.
 5. Không giảm chính xác Telex/VNI, Unicode, commit, cursor, modifier, focus,
@@ -98,13 +99,14 @@ trong process mới.
 
 Protocol đã chạy: 5 batch warm-up, 30 batch đo, 100 chuỗi/batch; latency cho
 từng `processKey()`, Backspace và commit được tách metric. Mỗi process cho
-3,000+ mẫu cho hầu hết metric; các binary được chạy 5 lượt xen kẽ baseline/
-candidate và raw samples được lưu dưới `/tmp/fcitx5-vipy-controlled-*.csv`.
+3,000+ mẫu cho hầu hết metric; các binary được chạy nhiều lượt xen kẽ baseline/
+candidate.
 Benchmark Release baseline/candidate được build với cùng compiler/cờ và ép
 cùng dictionary bằng `FCITX_TELEX_DICT`. Không trộn workload thành một trung
-bình chung. Sau tối ưu đường Unicode P004, baseline/candidate được build ở hai
-thư mục Release riêng và chạy bảy cặp xen kẽ; mỗi lượt vẫn dùng đúng protocol
-5 warm-up + 30×100 chuỗi. Chi tiết median/p95 ghi ở P004 và N010.
+bình chung. Tối ưu đường Unicode P004 và InputSchema P006 được chạy bảy cặp
+xen kẽ; bỏ result payload dư thừa P005 được chạy 11 cặp xen kẽ. Mỗi lượt dùng
+đúng protocol 5 warm-up + 30×100 chuỗi. Chi tiết median/p95 ghi ở
+P004/P005/P006 và N010/N011/N012.
 
 ### 4.3 Đo đường Fcitx đầu-cuối
 
@@ -239,14 +241,76 @@ latency, không phải Fcitx UI end-to-end.
 Các cache reconstruction, bảng precompute phonology và dictionary lookup sẵn
 có trong source không được mở rộng khi profile/benchmark chưa chứng minh lợi ích.
 
-### Giai đoạn 3 — Tối ưu adapter/UI Fcitx5 theo số liệu — chưa tối ưu vì thiếu E2E measurement
+#### P005 — Thu gọn hợp đồng kết quả Engine → Adapter
+
+**Observation:** Mỗi `processKey()` tạo `ProcessResult` bằng copy `preedit_` và
+gọi `unicode::fromUtf8(preedit_)` để đếm code points. `VipyState::keyEvent()`
+chỉ đọc `consumed`/`commit`; preedit được đọc riêng qua `engine_.preedit()`,
+còn cursor được tính từ số byte UTF-8 tại adapter theo API Fcitx.
+
+**Hypothesis:** Bỏ preedit/cursor khỏi result sẽ loại một copy và một lần
+decode Unicode không được dùng trên mỗi key event; move commit string sẽ tránh
+copy bổ sung trên nhánh commit.
+
+**Change:** `ProcessResult` chỉ còn `consumed` và `commit`; hàm tạo kết quả move
+commit, và caller kiểm thử/benchmark lấy preedit trực tiếp từ engine.
+
+**Measurement:** Release GCC 16.2.1, project `-O3`, cùng bundled dictionary,
+5 warm-up + 30×100 chuỗi, 11 cặp baseline/candidate xen kẽ. Median `tieengs`
+5,958→5,816 ns (-2.4%; candidate thấp hơn ở 8/11 cặp);
+`dduowngf` 6,543→6,345 ns (-3.0%; 9/11);
+VNI `du7ng2` 5,328→5,252 ns (-1.4%; 8/11);
+long input 2,997→2,908 ns (-3.0%; 11/11). P95 lần lượt +0.5%, 0%, -1.0%,
+và +0.3%: không kết luận p95 cải thiện. Backspace median giảm dưới 1%.
+`plain-literal` giảm 166→58 ns, nhưng mức tuyệt đối chỉ 108 ns.
+
+**Decision: KEEP, narrowly.** Bỏ payload không dùng giảm chi phí trung bình
+nhất quán ở text workloads mà không thay đổi commit/preedit behavior; không
+tuyên bố cải thiện tail latency hay Fcitx end-to-end. Các phím gõ dấu còn tốn
+khoảng 5–6 µs engine-only, phần lớn không nằm trong result assembly; cần profile
+Fcitx adapter/UI riêng trước khi tối ưu `updatePreedit()`.
+
+#### P006 — Tránh ICU lowercase cho key ASCII giữa Engine và InputSchema
+
+**Observation:** Engine chỉ gọi `schema_->match()` với một phím ASCII
+alphanumeric đã được `asciiAlnum()` kiểm tra. `InputSchema::match()` vẫn gọi
+ICU lowercase để lookup map; với Telex, fallback Lone-W lại lowercase cùng
+key, và Engine có thêm lowercase Unicode cho nhánh `lonePending_`.
+
+**Hypothesis:** ASCII key có thể lower trực tiếp theo byte; chỉ giữ ICU cho
+non-ASCII callers của public schema methods. So sánh `w`/`W` trực tiếp ở
+Telex/Engine bỏ các lượt normalize lặp mà không đổi thứ tự ưu tiên Mark →
+LoneW hoặc xử lý Unicode ngoài đường input thông thường.
+
+**Change:** Thêm `lowerKey()` ASCII fast-path với fallback `unicode::lower()`;
+áp dụng cho schema map lookups. Telex Lone-W và engine pending-W dùng so sánh
+ASCII trực tiếp. Regression bao phủ Telex uppercase S/W, Lone-W fallback,
+Unicode non-ASCII input, VNI và các hành vi Telex hiện hữu.
+
+**Measurement:** Release GCC 16.2.1, project `-O3`, bundled dictionary,
+5 warm-up + 30×100 chuỗi, 7 cặp chạy xen kẽ. Telex `tieengs` median
+5,851→5,447 ns (-6.9%), p95 16,650→16,310 (-2.0%);
+`dduowngf` median 6,322→6,089 (-3.7%), p95 18,843→18,508 (-1.8%);
+VNI `du7ng2` median 5,229→4,968 (-5.0%), p95 15,392→15,139 (-1.6%);
+`a8` median 8,291→8,132 (-1.9%), p95 8,787→8,554 (-2.7%). Commit workload
+median giảm 4.8–8.5%; long input giảm 12.1% median. Plain literal thay đổi
+-1 ns ở khoảng 57 ns median.
+
+**Decision: KEEP.** Cải thiện cùng hướng trên Telex, VNI và commit; regression
+phải chạy cả Debug (assertions hoạt động) lẫn Release. Đo vẫn là engine-only,
+không bao gồm adapter/UI Fcitx.
+
+### Giai đoạn 3 — Adapter/UI Fcitx5 — chưa tối ưu UI vì thiếu E2E measurement
 
 Không thay đổi `VipyState::updatePreedit()`/key handling: chưa có adapter/UI
-trace end-to-end để xác nhận bottleneck hoặc chứng minh lợi ích.
+trace end-to-end để xác nhận bottleneck `updatePreedit()` hoặc chứng minh lợi
+ích. Ở ranh giới Engine → Adapter đã bỏ result payload thừa P005; ở
+InputSchema → Engine đã bỏ ICU lowercase cho key ASCII P006.
 
 Đã kiểm tra header Fcitx5 `fcitx/text.h`: `Text::setCursor()` dùng byte offset;
-`preeditStr.size()` trong adapter đúng với API. Core result cursor tính code
-point nên không dùng thay trực tiếp. Addon được build thành công ở Debug và
+`preeditStr.size()` trong adapter đúng với API. Adapter đọc preedit trực tiếp
+từ engine; result engine hiện chỉ mang trạng thái consumed và commit, không
+copy thêm preedit hoặc tính code-point cursor mà adapter không dùng. Addon được build thành Debug và
 Release với native flags OFF/ON. Chưa kiểm tra live interaction/UI của module
 branch này vì Fcitx đang hoạt động bằng module đã cài; không restart/ghi đè
 server người dùng.
@@ -272,9 +336,11 @@ không phải mục tiêu mặc định.
   `-march=native`/LTO mặc định OFF.
 
 **Chưa xác minh live:** load module branch này vào isolated Fcitx daemon, client
-preedit/fallback, focus, config/mode, key forwarding và actual UI update. Staged
-package cài đúng đường dẫn nhưng ba lần isolated activation không discover
-`vi-vipy`; cần harness/profile hợp lệ. Không thay instance hiện đang chạy.
+preedit/fallback, focus, config/mode, key forwarding và actual UI update.
+Người dùng đã xác nhận bản cài hiện hoạt động tốt; `fcitx5-remote -n` hiện trả
+`vi-vipy`. Điều này xác nhận runtime hiện tại, nhưng chưa phải benchmark latency
+instrumented của adapter/UI hoặc xác nhận binary đó đúng bằng build trong
+worktree. Không thay/restart instance hiện đang chạy.
 
 ### Giai đoạn 5 — So sánh build flags — đã đo
 
@@ -287,22 +353,27 @@ máy này; cả hai cấu hình build và test thành công. Do ảnh hưởng l
 nhất quán và CPU matrix chưa có, `VIPY_ENABLE_NATIVE_OPTIMIZATIONS` vẫn OFF
 mặc định; không tuyên bố các flags này tối ưu phổ quát.
 
-### Giai đoạn 6 — Xác nhận cuối và cập nhật tài liệu — source checks hoàn tất; UI E2E còn pending
+### Giai đoạn 6 — Xác nhận cuối và cập nhật tài liệu — source checks hoàn tất; UI latency E2E còn pending
 
-* Debug build addon + benchmark + regression; CTest 4/4 pass.
+* Debug build addon + benchmark + regression; CTest 4/4 pass (assertions enabled,
+  includes uppercase Telex mark, Lone-W fallback, non-ASCII lowercase fallback
+  and result consumed/commit checks).
 * Release portable và native/LTO build addon + benchmark + tests; CTest 4/4
-  pass ở cả hai cấu hình.
+  pass ở cả hai cấu hình. P005/P006 built and tested in Debug, portable Release
+  and native/LTO Release.
 * Build toàn bộ targets và stage install thành công; staged module, addon/input
   method metadata, dictionary/macro và icon assets nằm tại các Fcitx paths dự
   kiến. `ldd -r` không báo unresolved dependency trên cả hai module.
 * Cold constructor: 30 process mỗi bản, cùng explicit dictionary; baseline
   median 24.50 ms/p95 27.57 ms, current 23.77 ms/p95 26.75 ms. Dải min/max
   rộng/chồng lấp; không đủ cơ sở tuyên bố startup nhanh hơn.
-* `Agent/IMPORTANT_NOTES.md` ghi baseline, P004, rejected approaches, build
-  flag decision, warnings và verified cursor API; README đồng bộ
+* `Agent/IMPORTANT_NOTES.md` ghi baseline, P004/P005/P006, rejected approaches,
+  build flag decision, warnings và verified cursor API; README đồng bộ
   XDG/CMake/benchmark.
-* End-to-end UI/client test vẫn pending; ba lần smoke test không discover staged
-  input method, chi tiết F004. Không claim verified runtime integration.
+* Người dùng xác nhận bản đã cài gõ ổn và Fcitx hiện báo `vi-vipy`; adapter/UI
+  latency vẫn chưa có số đo end-to-end. Ba smoke-test daemon trước đó chưa
+  discover staged branch addon, chi tiết F004; không đánh đồng runtime bản cài
+  với phép đo module vừa build.
 
 ## 6. Cổng quyết định (go/no-go)
 
@@ -317,13 +388,16 @@ mặc định; không tuyên bố các flags này tối ưu phổ quát.
 ## 7. Thứ tự ưu tiên và phạm vi thay đổi
 
 1. **Hoàn tất:** Baseline engine, benchmark/profile, Unicode representation
-   optimization P004, Backspace correction, XDG dictionary priority,
-   missing-data warning, Release flag comparison.
-2. **Đã đo:** direct suffix rewrite bị benchmark bác bỏ; tối ưu Unicode giữ
-   lại vì benchmark lặp cho thấy cải thiện lớn. Build flags native/LTO vẫn OFF
-   mặc định do không cải thiện nhất quán.
-3. **Pending:** E2E Fcitx/client trace và live behavior của branch module trong
-   isolated daemon. Các claim hiệu năng hiện chỉ giới hạn ở engine-only.
+   optimization P004, bỏ result/preedit/cursor payload dư thừa P005, ASCII
+   InputSchema key fast-path P006, Backspace correction, XDG dictionary
+   priority, missing-data warning, Release flag comparison. Người dùng xác nhận
+   bản đang cài hoạt động tốt.
+2. **Đã đo:** direct suffix rewrite bị benchmark bác bỏ; tối ưu Unicode,
+   result contract và ASCII schema dispatch giữ lại theo benchmark lặp.
+   Build flags native/LTO vẫn OFF mặc định do không cải thiện nhất quán.
+3. **Pending:** E2E Fcitx/client latency trace. Runtime cài đặt được người dùng
+   xác nhận hoạt động, nhưng các claim hiệu năng định lượng vẫn chỉ giới hạn ở
+   engine-only; chưa đo event-to-UI.
 
 Mọi optimization engine/flag được quyết định theo benchmark và giữ portable
 default. Không gọi toàn bộ native end-to-end “xác minh xong” cho tới khi bước

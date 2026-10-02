@@ -80,7 +80,7 @@ void run(const Workload &workload, Results &results) {
                             .count());
                 }
                 results.checksum +=
-                    static_cast<uint64_t>(result.preedit.size()) +
+                    static_cast<uint64_t>(engine.preedit().size()) +
                     static_cast<uint64_t>(result.consumed);
             }
 
@@ -95,7 +95,7 @@ void run(const Workload &workload, Results &results) {
                             .count());
                 }
                 results.checksum +=
-                    static_cast<uint64_t>(result.preedit.size()) +
+                    static_cast<uint64_t>(engine.preedit().size()) +
                     static_cast<uint64_t>(result.consumed);
             }
 

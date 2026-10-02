@@ -40,6 +40,8 @@ int main() {
     VietnameseInputMethod telex;
     assert(type(telex, "tieengs") == "tiếng");
     telex.reset();
+    assert(type(telex, "tieengS") == "tiếng");
+    telex.reset();
     assert(type(telex, "dduowngf") == "đường");
     telex.reset();
     assert(type(telex, "aw") == "ă");
@@ -48,12 +50,31 @@ int main() {
     telex.reset();
     assert(type(telex, "ww") == "w");
 
+    vipy::vietnamese::TelexSchema telexSchema;
+    assert(telexSchema.isTone("S") == telexSchema.isTone("s"));
+    assert(telexSchema.match("a", "S").type ==
+           vipy::vietnamese::ActionType::Tone);
+    assert(telexSchema.match("a", "S").type ==
+           telexSchema.match("a", "s").type);
+    assert(telexSchema.match("t", "W").type ==
+           vipy::vietnamese::ActionType::LoneW);
+    assert(telexSchema.isTone("ẞ") == -1);
+
     VietnameseInputMethod vni(InputMethod::Vni);
     assert(type(vni, "a8") == "ă");
     vni.reset();
     assert(type(vni, "du7ng2") == "dừng");
     vni.reset();
     assert(type(vni, "d9") == "đ");
+
+    VietnameseInputMethod resultEngine;
+    auto consumedResult = resultEngine.processKey("t");
+    assert(consumedResult.consumed);
+    assert(consumedResult.commit.empty());
+    auto commitResult = resultEngine.processKey("Space");
+    assert(!commitResult.consumed);
+    assert(commitResult.commit == "t");
+    assert(resultEngine.preedit().empty());
 
     VietnameseInputMethod macros;
     macros.setMacroFile("vietnamese.macro");

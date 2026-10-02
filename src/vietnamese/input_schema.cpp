@@ -4,13 +4,30 @@
 #include <algorithm>
 
 namespace vipy::vietnamese {
+namespace {
+
+std::string lowerKey(const std::string &key) {
+    std::string lowered = key;
+    for (char &character : lowered) {
+        const auto value = static_cast<unsigned char>(character);
+        if (value >= 0x80) {
+            return unicode::lower(key);
+        }
+        if (value >= 'A' && value <= 'Z') {
+            character = static_cast<char>(value + ('a' - 'A'));
+        }
+    }
+    return lowered;
+}
+
+} // namespace
 
 Action InputSchema::match(const std::string &base, const std::string &key) const {
     if (base.empty()) {
         return {};
     }
 
-    std::string k = unicode::lower(key);
+    std::string k = lowerKey(key);
 
     // 1. Xử lý dấu thanh (Tone)
     if (auto it = tones_.find(k); it != tones_.end()) {
@@ -93,7 +110,7 @@ Action InputSchema::match(const std::string &base, const std::string &key) const
 }
 
 int InputSchema::isMark(const std::string &key) const {
-    auto k = unicode::lower(key);
+    auto k = lowerKey(key);
     auto it = marks_.find(k);
 
     if (it == marks_.end()) {
@@ -104,7 +121,7 @@ int InputSchema::isMark(const std::string &key) const {
 }
 
 int InputSchema::isTone(const std::string &key) const {
-    auto k = unicode::lower(key);
+    auto k = lowerKey(key);
     auto it = tones_.find(k);
 
     if (it == tones_.end()) {
@@ -136,7 +153,7 @@ Action TelexSchema::match(const std::string &base, const std::string &key) const
         return a;
     }
 
-    if (loneW_ && unicode::lower(key) == "w") {
+    if (loneW_ && (key == "w" || key == "W")) {
         int val = (key == "W") ? 1 : -1;
         return {val, ActionType::LoneW};
     }
