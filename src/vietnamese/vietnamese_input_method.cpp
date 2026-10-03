@@ -13,6 +13,30 @@ namespace {
         return s.size() == 1 &&
                std::isalnum(static_cast<unsigned char>(s[0]));
     }
+
+    // Tìm chỉ số codepoint của base_ mà một phím Mark/Tone vừa sửa đổi, bằng
+    // cách định vị byte cuối cùng khác nhau giữa word trước và sau action.
+    // placeTone/placeMark thay thế một hoặc hai codepoint nguyên âm liền kề
+    // tại chỗ nên số codepoint không đổi; tiền tố/đuôi chung nằm đúng ranh
+    // giới codepoint, và việc đếm byte đầu UTF-8 cho ra chỉ số codepoint.
+    int lastChangedCp(const std::string &oldWord, const std::string &newWord) {
+        const size_t limit = std::min(oldWord.size(), newWord.size());
+        size_t prefix = 0;
+        while (prefix < limit && oldWord[prefix] == newWord[prefix])
+            ++prefix;
+        size_t suffix = 0;
+        while (suffix < limit - prefix &&
+               oldWord[oldWord.size() - 1 - suffix] ==
+               newWord[newWord.size() - 1 - suffix])
+            ++suffix;
+        if (prefix + suffix >= oldWord.size())
+            return -1;
+        int count = 0;
+        for (size_t i = 0; i + suffix < oldWord.size(); ++i)
+            if ((oldWord[i] & 0xC0) != 0x80)
+                ++count;
+        return count - 1;
+    }
 }
 
 std::string VietnameseInputMethod::reconstructCached(const std::string &word) const {
@@ -72,12 +96,52 @@ void VietnameseInputMethod::reset() {
     literal_.clear();
     preedit_.clear();
     raw_.clear();
+    appendPos_.clear();
+    allMarks_.clear();
     lonePending_ = false;
-    rawFallbackValid_ = true;
 }
 
 void VietnameseInputMethod::sync() {
     preedit_ = base_ + literal_;
+}
+
+void VietnameseInputMethod::removeLastCpRaw() {
+    if (allMarks_.empty()) {
+        appendPos_.pop_back();
+        raw_.pop_back();
+        return;
+    }
+    const auto [appendPos, marksAtAppend] =
+        appendPos_.back();
+    appendPos_.pop_back();
+    // Số mục allMarks_ tại thời điểm append chính là
+    // ranh giới nhóm phím Mark/Tone gõ sau phím append đó.
+    if (allMarks_.size() == marksAtAppend) {
+        // Chưa có phím Mark/Tone nào sau appendPos nên
+        // byte append đang nằm cuối raw_: xóa O(1).
+        raw_.pop_back();
+        return;
+    }
+    // Mọi phím Mark/Tone gõ sau phím append cuối cùng đều
+    // sửa đổi cùng một codepoint: hoặc là codepoint vừa xóa
+    // (từ kết thúc bằng nguyên âm) hoặc là codepoint trước
+    // đó (phụ âm cuối có dấu thanh). Mục cuối cùng của
+    // allMarks_ quyết định trường hợp nào.
+    if (allMarks_.back().second ==
+        static_cast<int>(appendPos_.size())) {
+        // Cụm byte Mark/Tone liền kề sau appendPos đều
+        // thuộc codepoint vừa xóa: xóa cụm đó cùng lúc.
+        allMarks_.resize(marksAtAppend);
+        raw_.erase(appendPos);
+    } else {
+        // Mark/Tone sau appendPos thuộc codepoint trước
+        // đó: chỉ xóa byte append và lùi vị trí các phím
+        // đó lại sau nó.
+        for (size_t i = marksAtAppend;
+             i < allMarks_.size(); ++i)
+            --allMarks_[i].first;
+        raw_.erase(appendPos, 1);
+    }
 }
 
 VietnameseInputMethod::ProcessResult
@@ -136,24 +200,26 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
             return result(false, std::move(c));
         }
 
-        // Backspace: xóa ký tự
+        // Backspace: xóa ký tự hiển thị cuối và đồng bộ raw_ theo
+        // đúng các phím đã tạo ra ký tự đó, để spell-check và
+        // auto-decompose vẫn có hiệu lực sau khi xóa.
         if (key == "BackSpace") {
             if (preedit_.empty())
                 return result();
-            if (!raw_.empty())
-                raw_.pop_back();
-            if (!literal_.empty())
+            if (!literal_.empty()) {
                 literal_.pop_back();
-            else {
+                raw_.pop_back();
+            } else {
                 auto u = unicode::fromUtf8(base_);
-                if (!u.empty())
+                if (!u.empty()) {
                     u.pop_back();
-                base_ = unicode::toUtf8(u);
-                base_ = reconstructCached(base_);
+                    removeLastCpRaw();
+                    base_ = unicode::toUtf8(u);
+                    base_ = reconstructCached(base_);
+                }
             }
             sync();
             lonePending_ = false;
-            rawFallbackValid_ = false;
             return result(true);
         }
     }
@@ -168,6 +234,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
     }
 
     raw_ += key;
+    const size_t rawPos = raw_.size() - 1;
 
     // Đang có phần literal: chỉ nối vào literal
     if (!literal_.empty()) {
@@ -182,6 +249,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
 
     // Xử lý "w" đứng một mình (ư)
     if (lonePending_ && (key == "w" || key == "W")) {
+        removeLastCpRaw();
         auto u = unicode::fromUtf8(word);
         if (!u.empty())
             u.pop_back();
@@ -194,17 +262,36 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
         action = a.type;
         switch (a.type) {
             case ActionType::None:
-                if (phon_.canGrow(word + key))
+                if (phon_.canGrow(word + key)) {
                     word += key;
-                else
+                    appendPos_.push_back(
+                        {rawPos, allMarks_.size()});
+                } else {
                     literal = key;
+                }
                 break;
-            case ActionType::Mark:
+            case ActionType::Mark: {
+                const std::string oldWord = word;
                 word = phon_.placeMark(word, a.value);
+                int cp = lastChangedCp(oldWord, word);
+                if (cp < 0)
+                    // Phím Mark không đổi word (dấu đã có sẵn):
+                    // quy về codepoint của phím Mark trước đó.
+                    cp = allMarks_.empty()
+                        ? static_cast<int>(appendPos_.size()) - 1
+                        : allMarks_.back().second;
+                allMarks_.emplace_back(rawPos, cp);
                 break;
-            case ActionType::Tone:
+            }
+            case ActionType::Tone: {
+                const std::string oldWord = word;
                 word = phon_.placeTone(word, a.value);
+                int cp = lastChangedCp(oldWord, word);
+                if (cp < 0)
+                    cp = static_cast<int>(appendPos_.size()) - 1;
+                allMarks_.emplace_back(rawPos, cp);
                 break;
+            }
             case ActionType::ToggleTone:
                 word = phon_.stripTone(word);
                 literal = key;
@@ -215,6 +302,8 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
                 break;
             case ActionType::LoneW:
                 word += (key == "W") ? "Ư" : "ư";
+                appendPos_.push_back(
+                    {rawPos, allMarks_.size()});
                 break;
         }
     }
@@ -228,13 +317,14 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
 
 std::string VietnameseInputMethod::commitText() const {
     std::string text = preedit_;
-    const std::string &fallback =
-        rawFallbackValid_ && !raw_.empty() ? raw_ : text;
+    const std::string &fallback = !raw_.empty() ? raw_ : text;
     bool invalid = false;
 
+    // Kiểm tra toàn bộ preedit (base_ + literal_): một từ hợp lệ kèm
+    // đuôi chữ cái chưa gõ xong vẫn là chuỗi sai và phải xả về raw.
     if (!base_.empty()) {
         invalid = spellCheck_
-            ? !dict_.isValidWord(unicode::lower(base_))
+            ? !dict_.isValidWord(unicode::lower(preedit_))
             : !phon_.isValidShape(preedit_);
     }
 
@@ -248,8 +338,7 @@ std::string VietnameseInputMethod::commitText() const {
     // Áp dụng macro
     text = applyMacro(text, macros_, macroEnabled_);
 
-    if (text == preedit_ && rawFallbackValid_ && raw_ != preedit_ &&
-        macroEnabled_) {
+    if (text == preedit_ && raw_ != preedit_ && macroEnabled_) {
         auto m = applyMacro(raw_, macros_, true);
         if (m != raw_)
             text = m;

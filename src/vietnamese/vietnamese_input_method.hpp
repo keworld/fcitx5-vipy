@@ -8,6 +8,7 @@
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace vipy::vietnamese {
 class VietnameseInputMethod {
@@ -25,6 +26,9 @@ public:
 private:
     void sync();
     ProcessResult result(bool consumed=false, std::string commit={}) const;
+    // Xóa codepoint cuối cùng của base_ khỏi raw_ theo đúng
+    // các phím đã tạo ra nó (định nghĩa trong .cpp).
+    void removeLastCpRaw();
     std::unique_ptr<InputSchema> schema_;
     InputMethod method_;
     VietnamesePhonology phon_;
@@ -33,7 +37,20 @@ private:
     std::string macroFile_;
     bool loneW_=true, spellCheck_=true, macroEnabled_=true, autoDecompose_=true;
     std::string base_,literal_,preedit_,raw_;
-    bool lonePending_=false, rawFallbackValid_=true;
+    bool lonePending_=false;
+    // raw_ luôn đồng bộ với preedit để BackSpace chỉ xóa đúng các phím
+    // đã tạo ký tự hiển thị bị xóa, và spell-check/auto-decompose vẫn
+    // có hiệu lực sau BackSpace. appendPos_[i] = {vị trí byte trong raw_
+    // của phím append tạo codepoint thứ i của base_; số mục allMarks_
+    // tại thời điểm append đó}. allMarks_ ghi nhận (vị trí byte,
+    // codepoint) của mọi phím Mark/Tone. Mọi phím Mark/Tone gõ sau một
+    // phím append đều sửa đổi cùng một codepoint, nên số mục allMarks_
+    // tại thời điểm append chính là ranh giới của nhóm phím đó —
+    // BackSpace xóa hoặc dịch nhóm này trong O(1) (trừ khi phải dịch
+    // vị trí từng mục). Đường literal không cần ghi nhận gì nên không
+    // thêm chi phí cho phím thường.
+    std::vector<std::pair<size_t,size_t>> appendPos_;
+    std::vector<std::pair<size_t,int>> allMarks_;
     // Cache memoization cho reconstruction — tránh gọi lặp lại trên cùng từ
     mutable std::string reconCacheKey_;
     mutable std::string reconCacheVal_;

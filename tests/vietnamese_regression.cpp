@@ -221,13 +221,13 @@ int main() {
     bsEngine.processKey("BackSpace");
     assert(bsEngine.preedit() == "");
 
-    // --- BackSpace làm raw_ lệch khỏi preedit: commit phải dùng nội dung đang hiển thị ---
+    // --- BackSpace đồng bộ raw_: commit vẫn xả raw keystroke đã gõ ---
     VietnameseInputMethod desyncEngine;
     assert(type(desyncEngine, "tieensfjs") == "tiến");
     desyncEngine.processKey("BackSpace");
     assert(desyncEngine.preedit() == "tiế");
     std::string committed = desyncEngine.commitText();
-    assert(committed == "tiế");
+    assert(committed == "tieesfjs");
 
     // --- P013: mọi phím đặc biệt phải dispatch y hệt sau khi chặn theo độ dài ---
     // Nhóm phím điều hướng + Tab: commit nội dung đang compose rồi trả tiếp.
@@ -429,6 +429,57 @@ int main() {
             }
             check(value);
         }
+    }
+
+    // --- spellCheck + autoDecompose: từ tiếng Anh không trong dict -> xả raw ---
+    {
+        VietnameseInputMethod engine;
+        engine.setConfig("enable_spell_check", true);
+        engine.setConfig("enable_auto_decompose", true);
+
+        assert(type(engine, "leral") == "lẻal");
+        assert(engine.commitText() == "leral");
+        engine.reset();
+
+        assert(type(engine, "partal") == "pẩtl");
+        assert(engine.commitText() == "partal");
+        engine.reset();
+
+        assert(type(engine, "window") == "ưindow");
+        assert(engine.commitText() == "window");
+        engine.reset();
+
+        assert(type(engine, "microsoft") == "mỉcosoft");
+        assert(engine.commitText() == "microsoft");
+    }
+
+    // --- spellCheck + autoDecompose + BackSpace ---
+    {
+        VietnameseInputMethod engine;
+        engine.setConfig("enable_spell_check", true);
+        engine.setConfig("enable_auto_decompose", true);
+
+        assert(type(engine, "hieenj") == "hiện");
+        engine.processKey("BackSpace");
+        assert(engine.commitText() == "hieej");
+        engine.reset();
+
+        assert(type(engine, "thuowngr") == "thưởng");
+        engine.processKey("BackSpace");
+        assert(engine.commitText() == "thuownr");
+        engine.reset();
+
+        assert(type(engine, "thuowngr") == "thưởng");
+        engine.processKey("BackSpace");
+        engine.processKey("BackSpace");
+        assert(engine.commitText() == "thuở");
+        engine.reset();
+
+        assert(type(engine, "thuowngr") == "thưởng");
+        engine.processKey("BackSpace");
+        engine.processKey("BackSpace");
+        engine.processKey("BackSpace");
+        assert(engine.commitText() == "thu");
     }
 
     std::cout << "Vietnamese regression tests passed\n";
