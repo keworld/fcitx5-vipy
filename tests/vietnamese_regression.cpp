@@ -1,8 +1,10 @@
 #include "vietnamese/vietnamese_input_method.hpp"
 #include "vietnamese/vietnamese_phonology.hpp"
 
+#include <array>
 #include <cassert>
 #include <iostream>
+#include <string_view>
 
 #include "vietnamese/unicode.hpp"
 
@@ -15,11 +17,85 @@ static std::string type(VietnameseInputMethod &engine, const std::string &keys) 
     return engine.preedit();
 }
 
+static bool referenceCanGrow(const VietnamesePhonology &phon,
+                             const std::string &input) {
+    static constexpr std::array<std::string_view, 28> onsets = {
+        "b", "c", "d", "g", "h", "k", "l", "m", "n", "p", "q", "r",
+        "s", "t", "v", "x", "ch", "gh", "gi", "kh", "nh", "ng", "ph",
+        "qu", "th", "tr", "ngh", "d"};
+    const auto bare = vipy::unicode::fromUtf8(phon.bare(
+        vipy::unicode::lower(input)));
+    if (bare.empty()) {
+        return true;
+    }
+
+    std::u32string onset;
+    for (std::string_view candidate : onsets) {
+        if (candidate.size() > onset.size() &&
+            bare.compare(0, candidate.size(),
+                         vipy::unicode::fromUtf8(std::string(candidate))) == 0) {
+            onset = vipy::unicode::fromUtf8(std::string(candidate));
+        }
+    }
+
+    if (onset.empty()) {
+        for (size_t length : {3U, 2U, 1U}) {
+            if (length <= bare.size() &&
+                phon.isOnsetPrefix(vipy::unicode::toUtf8(
+                    bare.substr(0, length)))) {
+                onset = bare.substr(0, length);
+                break;
+            }
+        }
+    }
+
+    const auto rest = bare.substr(onset.size());
+    return rest.empty() ||
+           phon.isRhymePrefix(vipy::unicode::toUtf8(rest));
+}
+
+static void assertCanGrowDifferential(const VietnamesePhonology &phon) {
+    constexpr std::string_view alphabet = "aeioubcdghn";
+    std::string candidate;
+    auto enumerate = [&](auto &&self, size_t remaining) -> void {
+        if (!candidate.empty()) {
+            const bool actual = phon.canGrow(candidate);
+            const bool expected = referenceCanGrow(phon, candidate);
+            if (actual != expected) {
+                std::cerr << "canGrow differential mismatch: " << candidate
+                          << " actual=" << actual << " expected=" << expected
+                          << '\n';
+                assert(actual == expected);
+            }
+        }
+        if (remaining == 0) {
+            return;
+        }
+        for (char letter : alphabet) {
+            candidate.push_back(letter);
+            self(self, remaining - 1);
+            candidate.pop_back();
+        }
+    };
+    enumerate(enumerate, 4);
+
+    for (const std::string &input : {
+             std::string("nghiêung"), std::string("NGHIÊNG"),
+             vipy::unicode::toUtf8(vipy::unicode::nfd("nghiêng")),
+             std::string("nghiêungxthij"), std::string("đường"),
+             vipy::unicode::toUtf8(vipy::unicode::nfd("đường"))}) {
+        assert(phon.canGrow(input) == referenceCanGrow(phon, input));
+    }
+}
+
 int main() {
     assert(vipy::unicode::nfd(U"ế") == vipy::unicode::nfd("ế"));
     assert(vipy::unicode::nfd(U"đường") == vipy::unicode::nfd("đường"));
 
     VietnamesePhonology phon;
+    assertCanGrowDifferential(phon);
+    assert(phon.canGrow("nghiêung"));
+    assert(!phon.isValidShape("nghiêung"));
     assert(phon.stripTone("tiếng") == "tiêng");
     assert(phon.stripTone(vipy::unicode::toUtf8(
                vipy::unicode::nfd("tiếng"))) == "tiêng");

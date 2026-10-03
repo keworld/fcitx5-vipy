@@ -59,6 +59,28 @@ U32 bare32(const U32 &s) {
     return out;
 }
 
+U32 lowerBare(const std::string &s) {
+    icu::UnicodeString input = icu::UnicodeString::fromUTF8(s);
+    input.toLower();
+
+    UErrorCode status = U_ZERO_ERROR;
+    const auto *normalizer = icu::Normalizer2::getNFDInstance(status);
+    icu::UnicodeString decomposed;
+    normalizer->normalize(input, decomposed, status);
+
+    U32 out;
+    out.reserve(static_cast<size_t>(decomposed.countChar32()));
+    for (int32_t i = 0; i < decomposed.length();) {
+        const UChar32 cp = decomposed.char32At(i);
+        i += U16_LENGTH(cp);
+        if (unicode::isCombining(cp)) {
+            continue;
+        }
+        out.push_back(cp == U'đ' ? U'd' : static_cast<char32_t>(cp));
+    }
+    return out;
+}
+
 // ===== Bảng tối ưu: tính MỘT LẦN duy nhất khi chương trình khởi động =====
 //
 // - onsets / finals / vowels: bản ĐÃ SORT để tra cứu bằng binary search.
@@ -141,25 +163,30 @@ bool prefixOf(const U32 &s, const std::vector<U32> &sortedList) {
     return it != sortedList.end() && it->rfind(s, 0) == 0;
 }
 
-bool isNucleusPrefixBare(const U32 &s) {
+bool startsWith(std::u32string_view value, std::u32string_view prefix) {
+    return value.size() >= prefix.size() &&
+           value.compare(0, prefix.size(), prefix) == 0;
+}
+
+bool isNucleusPrefixBare(std::u32string_view s) {
     if (s.empty()) {
         return false;
     }
     for (const U32 &vowel : tables().bareVowels) {
-        if (vowel.rfind(s, 0) == 0) {
+        if (startsWith(vowel, s)) {
             return true;
         }
     }
     return false;
 }
 
-bool isVowelBare(const U32 &s) {
+bool isVowelBare(std::u32string_view s) {
     const auto &bareVowels = tables().bareVowels;
-    return std::find(bareVowels.begin(), bareVowels.end(), s) !=
-           bareVowels.end();
+    return std::any_of(bareVowels.begin(), bareVowels.end(),
+                       [s](const U32 &vowel) { return vowel == s; });
 }
 
-bool isRhymePrefixBare(const U32 &s) {
+bool isRhymePrefixBare(std::u32string_view s) {
     if (isNucleusPrefixBare(s)) {
         return true;
     }
@@ -168,7 +195,10 @@ bool isRhymePrefixBare(const U32 &s) {
         const auto vowel = s.substr(0, i);
         const auto final = s.substr(i);
         if ((isVowelBare(vowel) || isNucleusPrefixBare(vowel)) &&
-            prefixOf(final, finals)) {
+            std::any_of(finals.begin(), finals.end(),
+                        [final](const U32 &ending) {
+                            return startsWith(ending, final);
+                        })) {
             return true;
         }
     }
@@ -342,23 +372,35 @@ bool VietnamesePhonology::isValidShape(const std::string &s) const {
 }
 
 bool VietnamesePhonology::canGrow(const std::string &s) const {
-    auto b = bare32(lower(s));
-    if (b.empty()) return true;
+    auto b = lowerBare(s);
+    size_t onsetLength = 0;
+    const size_t maxOnsetLength = std::min<size_t>(3, b.size());
 
-    auto onset = onsetOf(b);
-    if (onset.empty()) {
-        for (int n : {3, 2, 1}) {
-            if (n <= static_cast<int>(b.size())) {
-                auto prefix = b.substr(0, n);
-                if (prefixOf(prefix, onsets)) {
-                    onset = std::move(prefix);
-                    break;
-                }
+    for (size_t length = maxOnsetLength; length > 0 && onsetLength == 0;
+         --length) {
+        for (const U32 &onset : onsets) {
+            if (onset.size() == length &&
+                b.compare(0, length, onset) == 0) {
+                onsetLength = length;
+                break;
             }
         }
     }
 
-    auto rest = b.substr(onset.size());
+    if (onsetLength == 0) {
+        for (size_t length = maxOnsetLength; length > 0; --length) {
+            const auto prefix = std::u32string_view(b).substr(0, length);
+            const bool matches = std::any_of(
+                onsets.begin(), onsets.end(),
+                [prefix](const U32 &onset) { return startsWith(onset, prefix); });
+            if (matches) {
+                onsetLength = length;
+                break;
+            }
+        }
+    }
+
+    const auto rest = std::u32string_view(b).substr(onsetLength);
     return rest.empty() || isRhymePrefixBare(rest);
 }
 

@@ -440,6 +440,58 @@ passed 4/4, including the new NFC/NFD behavior assertions.
 oracle remains exact. Attribute the gain to `stripTone()` and affected commit
 paths only. Adapter/UI remains unmeasured and unchanged.
 
+#### P010 — Đánh giá giới hạn độ dài và automaton tăng dần
+
+**Câu hỏi:** Có thể dùng quan sát “nghiêng” dài 7 chữ cái để đặt giới hạn
+phonology và tạo cải thiện lớn không?
+
+**Kết quả kiểm tra source:** Không được chặn cứng ở 7. `canGrow()` là bộ nhận
+diện tiền tố, không phải chỉ kiểm tra âm tiết hoàn chỉnh. Bảng hiện tại có
+onset dài tối đa 3, vowel nucleus dài tối đa 3, final dài tối đa 2; do đó
+`isRhymePrefixBare()` chấp nhận `iêu` + prefix final `ng`, và
+`canGrow("nghiêung")` được chấp nhận ở độ dài 8 dù `isValidShape()` bác bỏ
+triple vowel có final. Đây là hành vi hiện tại phải giữ, không phải khẳng định
+đó là âm tiết tiếng Việt hợp lệ. Khi một ký tự không thể grow, `processKey()`
+đưa ký tự sang `literal_`; các phím tiếp theo chỉ nối literal, không tiếp tục
+gọi phonology. Vì vậy giới hạn độ dài không tạo lợi ích tương ứng trên văn bản
+dài/arbitrary literal.
+
+**Measurement:** Profile `-pg` Release sau P009, 13 engine workloads,
+khoảng 0.56 giây sampled: `canGrow()` 231,000 calls, 11.4% inclusive time
+trong call graph nhưng 0.00% sampled self time dưới độ phân giải profile;
+`isRhymePrefixBare()` chiếm 4.1% sampled self time. Do instrumentation,
+không dùng các tỷ lệ này làm latency attribution thực tế. Đây là tín hiệu
+đáng điều tra, không đủ chứng minh hard cap hoặc cache sẽ tăng tốc end-to-end.
+
+**Các thử nghiệm:** Heap-built trie cho trạng thái growable tăng steady-state
+nhưng tốn 6.4–6.7 ms ở lần gọi đầu; loại bỏ theo F006 vì có thể biến thành
+first-key latency hoặc phải trả chi phí khi load/khởi tạo. Không giữ trie.
+Sau đó thay repeated onset/rhyme substring operations bằng `u32string_view`
+comparisons, đồng thời giữ nguyên logic recognizer. Differential test so với
+reference cũ bao phủ toàn bộ 22,620 chuỗi ASCII qua độ dài 1–4 với alphabet
+`aeioubcdghn`, cùng casing/NFC/NFD và case độ dài 8 `nghiêung`.
+
+**P011 — Tối ưu representation trong `canGrow()`:** Candidate tiếp theo fuse
+Unicode lowercase + NFD + bỏ combining marks + map `đ`→`d` trong ICU/U32
+thẳng, thay vì `lower()` encode UTF-8 rồi decode và gọi NFD thêm lần nữa.
+`canGrow()` chỉ còn xử lý skeleton U32 và so sánh prefix qua string views.
+
+**Measurement:** Candidate trước bước fuse, 7-run Release `-O3`, median/p95
+đạt `can-grow-valid-rhyme` 862/875 ns và tone-marked 848/866 ns; sau fuse là
+490/493 (-43.2%/-43.7%) và 495/511 (-41.6%/-41.0%). Tất cả 8 focused
+workloads nhanh hơn 7/7 runs, median giảm 26.5–44.2%, p95 giảm 26.4–46.5%.
+Full engine cùng build/workload: Telex `tieengs` median/p95
+5,500/16,695→5,219/16,170 ns (-5.1%/-3.1%); `dduowngf`
+6,034/18,772→5,780/18,341 (-4.2%/-2.3%); VNI `du7ng2`
+5,070/15,367→4,845/14,888 (-4.4%/-3.1%). Cả ba median đều tốt hơn trong
+7/7 process pairs. VNI `a8` không cải thiện đáng kể; commit-only workload gần
+như neutral như dự đoán vì không dùng `canGrow()`.
+
+**Decision: KEEP P011; REJECT hard cap/trie.** Đây là mức giảm đo được ở engine
+key latency (khoảng 4–5% trên workload Telex/VNI có dấu), không tuyên bố
+“đột phá” toàn chương trình. Không đổi semantics giới hạn syllable và không
+thêm runtime trie/cache initialization. Adapter/UI latency vẫn chưa đo.
+
 ### Giai đoạn 3 — Adapter/UI Fcitx5 — chưa tối ưu UI vì thiếu E2E measurement
 
 Không thay đổi `VipyState::updatePreedit()`/key handling: chưa có adapter/UI
@@ -537,10 +589,11 @@ mặc định; không tuyên bố các flags này tối ưu phổ quát.
    bác bỏ; Unicode path, result contract, ASCII schema dispatch và NFC
    simplification trong `isValidShape()` giữ lại theo bằng chứng. Build flags
    native/LTO vẫn OFF mặc định do không cải thiện nhất quán.
-3. **Đã đo engine lại; pending E2E:** P008 ghi baseline 7-run và `gprof`
-   hotspots; P009 tối ưu trực tiếp `stripTone()` với mức giảm 11.6–13.8% trên
-   bốn NFC/NFD workloads. Runtime cài đặt đang hoạt động, nhưng các claim hiệu
-   năng định lượng vẫn chỉ giới hạn ở engine-only; chưa đo event-to-UI.
+3. **Đã đo engine lại; pending E2E:** P008/P010/P011 ghi profile, reject hard
+   cap/runtime trie, và giữ fused `canGrow()` representation với 4–5% giảm
+   median trên phím Telex/VNI có dấu. P009 giảm 11.6–13.8% trong focused
+   `stripTone()` workloads. Runtime cài đặt đang hoạt động, nhưng các claim
+   hiệu năng định lượng vẫn chỉ giới hạn ở engine-only; chưa đo event-to-UI.
 
 Mọi optimization engine/flag được quyết định theo benchmark và giữ portable
 default. Không gọi toàn bộ native end-to-end “xác minh xong” cho tới khi bước

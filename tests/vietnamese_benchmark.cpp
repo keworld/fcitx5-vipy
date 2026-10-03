@@ -23,6 +23,7 @@ constexpr int warmupBatches = 5;
 constexpr int measuredBatches = 30;
 constexpr int repetitionsPerBatch = 100;
 constexpr int stripToneIterations = 100000;
+constexpr int canGrowIterations = 100000;
 
 struct Workload {
     const char *name;
@@ -201,6 +202,55 @@ int runStripToneBenchmark() {
     return 0;
 }
 
+int runCanGrowBenchmark() {
+    using vipy::vietnamese::VietnamesePhonology;
+    VietnamesePhonology phonology;
+    const std::array<std::pair<const char *, std::string>, 8> workloads = {{
+        {"can-grow-vowel-prefix", "iê"},
+        {"can-grow-rhyme-prefix", "nghiê"},
+        {"can-grow-valid-rhyme", "nghiêng"},
+        {"can-grow-eight-codepoints", "nghiêung"},
+        {"can-grow-invalid", "nghiêungx"},
+        {"can-grow-tone-marked", "nghiếng"},
+        {"can-grow-long-input", "nghiêungxthij"},
+        {"can-grow-nfd", vipy::unicode::toUtf8(vipy::unicode::nfd("nghiêng"))},
+    }};
+
+    std::cout << "workload,iterations,batches,median_ns_per_call,"
+                 "p95_ns_per_call,expected,checksum\n";
+    for (const auto &[name, input] : workloads) {
+        const bool expected = name != std::string("can-grow-invalid") &&
+                              name != std::string("can-grow-long-input");
+        if (phonology.canGrow(input) != expected) {
+            std::cerr << "Unexpected canGrow result in workload " << name
+                      << '\n';
+            return 1;
+        }
+        std::vector<int64_t> samples;
+        samples.reserve(measuredBatches);
+        size_t checksum = 0;
+        for (int batch = 0; batch < warmupBatches + measuredBatches; ++batch) {
+            const auto start = Clock::now();
+            for (int i = 0; i < canGrowIterations; ++i) {
+                checksum += phonology.canGrow(input);
+            }
+            const auto stop = Clock::now();
+            if (batch >= warmupBatches) {
+                const auto elapsed =
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        stop - start)
+                        .count();
+                samples.push_back(elapsed / canGrowIterations);
+            }
+        }
+        std::cout << name << ',' << canGrowIterations << ','
+                  << measuredBatches << ',' << percentile(samples, 0.50)
+                  << ',' << percentile(samples, 0.95) << ','
+                  << expected << ',' << checksum << '\n';
+    }
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -220,9 +270,14 @@ int main(int argc, char **argv) {
         return runStripToneBenchmark();
     }
 
+    if (argc == 2 && std::string(argv[1]) == "--can-grow-only") {
+        return runCanGrowBenchmark();
+    }
+
     if (argc != 1 && argc != 3) {
         std::cerr << "Usage: vipy-vietnamese-benchmark "
-                     "[--startup-only | --strip-tone-only | --raw-file PATH]\n";
+                     "[--startup-only | --strip-tone-only | --can-grow-only "
+                     "| --raw-file PATH]\n";
         return 2;
     }
 
