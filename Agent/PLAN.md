@@ -468,8 +468,14 @@ nhưng tốn 6.4–6.7 ms ở lần gọi đầu; loại bỏ theo F006 vì có 
 first-key latency hoặc phải trả chi phí khi load/khởi tạo. Không giữ trie.
 Sau đó thay repeated onset/rhyme substring operations bằng `u32string_view`
 comparisons, đồng thời giữ nguyên logic recognizer. Differential test so với
-reference cũ bao phủ toàn bộ 22,620 chuỗi ASCII qua độ dài 1–4 với alphabet
+reference cũ bao phủ toàn bộ 16,104 chuỗi ASCII qua độ dài 1–4 với alphabet
 `aeioubcdghn`, cùng casing/NFC/NFD và case độ dài 8 `nghiêung`.
+
+**Sửa số liệu:** các bản ghi trước ghi phạm vi differential oracle là
+`22,620` chuỗi. Đếm lại từ generator thực tế (`aeioubcdghn`, độ dài 1–4) cho
+`16,104`; con số cũ không khớp generator nào trong repo. Số chuỗi không ảnh
+hưởng kết luận của P011 nhưng cần được sửa để các phiên sau không dựa vào
+phạm vi sai.
 
 **P011 — Tối ưu representation trong `canGrow()`:** Candidate tiếp theo fuse
 Unicode lowercase + NFD + bỏ combining marks + map `đ`→`d` trong ICU/U32
@@ -491,6 +497,44 @@ như neutral như dự đoán vì không dùng `canGrow()`.
 key latency (khoảng 4–5% trên workload Telex/VNI có dấu), không tuyên bố
 “đột phá” toàn chương trình. Không đổi semantics giới hạn syllable và không
 thêm runtime trie/cache initialization. Adapter/UI latency vẫn chưa đo.
+
+**P012 — Tối ưu `toUtf8()` và các nhánh ASCII trong Unicode helpers:**
+`gprof` từ P008 đã xếp `toUtf8(u32string)` vào nhóm cao (3,055,504 calls) nhưng
+chưa chu kỳ nào tối ưu nó. Call count của full benchmark hiện tại:
+`toUtf8(U32)` 2,803,504, `normalize(string)` 864,502, `normalize(u32string)`
+164,500 — đây là tín hiệu đáng tin; self-time thì không, vì ICU nằm trong shared
+library ngoài ảnh được profile và các helper `inline` bị tính nhầm vào caller
+(xem W004).
+
+Hai thay đổi, cùng một header, không đổi API/semantics:
+
+* Encode UTF-8 trực tiếp, chỉ fallback về `detail::toUtf8ViaIcu()` cho surrogate
+  lẻ và code point ngoài Unicode. Vì byte đầu ra giống hệt ICU, cursor byte của
+  adapter Fcitx giữ nguyên.
+* ASCII fast path cho `normalize()`, `nfc()`, `lower()`, `upper()`; ASCII không có
+  canonical decomposition, không có combining class và ICU chỉ map `A-Z ↔ a-z`.
+
+**Measurement:** 12 vòng xen kẽ trong *một* phiên, ba nhánh — baseline, một bản
+sao giống hệt từng byte (nhánh đối chứng nhiễu) và candidate. Tổng median của 13
+workload: baseline 70,959 ns, clone 71,149.5 ns, candidate 45,977 ns. Nhánh đối
+chứng dao động -5.5%..+5.7% mỗi vòng (median -0.2%); candidate -37.5%..-33.1%
+(median -35.6%), chậm hơn ở 0/12 vòng. Tốt nhất `commit-macro`
+3,637→1,342 ns (-63.1%) và `commit-no-macro` (-63.3%); yếu nhất `telex-dduowngf`
+-12.8%; `plain-literal` +0.9% vì vốn đã đi literal fast path. 150/156 phép so
+sánh thắng. Thời gian tiết kiệm tỷ lệ thuận với tỷ lệ ASCII của từng workload và
+khớp đúng số đo focused (`toUtf8("tieng")` 81→23 ns, `lower("NGHIEENG")`
+~158→17 ns), nên là hiệu ứng có cơ chế chứ không phải artefact của harness.
+Checksum mọi output micro khớp baseline (267,120,000). CTest Debug và Release
+4/4; differential oracle 200.000 chuỗi ngẫu nhiên có định cho `toUtf8` và
+100.000 cho các nhánh ASCII.
+
+Hai phiên đo trước đó cho kết quả trái ngược (-35%, rồi +2.1%) là do lỗi thiết
+kế thí nghiệm: đổi thứ tự chạy nhưng vẫn đặt tên file theo vị trí, khiến cả ba
+binary trộn chung một nhãn; đồng thời thiếu nhánh đối chứng. Đã ghi F007/W003.
+
+**Decision: KEEP P012.** Đây là mức giảm engine-only lặp lại được lớn nhất đã đo
+trên cây này, có nhánh đối chứng nhiễu hợp lệ và output byte-identical. Vẫn
+không phải claim về Fcitx adapter/UI.
 
 ### Giai đoạn 3 — Adapter/UI Fcitx5 — chưa tối ưu UI vì thiếu E2E measurement
 
@@ -592,8 +636,11 @@ mặc định; không tuyên bố các flags này tối ưu phổ quát.
 3. **Đã đo engine lại; pending E2E:** P008/P010/P011 ghi profile, reject hard
    cap/runtime trie, và giữ fused `canGrow()` representation với 4–5% giảm
    median trên phím Telex/VNI có dấu. P009 giảm 11.6–13.8% trong focused
-   `stripTone()` workloads. Runtime cài đặt đang hoạt động, nhưng các claim
-   hiệu năng định lượng vẫn chỉ giới hạn ở engine-only; chưa đo event-to-UI.
+   `stripTone()` workloads. P012 encode UTF-8 trực tiếp + ASCII fast paths trong
+   `normalize`/`nfc`/`lower`/`upper`: -35.2% tổng median của 13 workload, có nhánh
+   đối chứng nhiễu (+0.3%) và 150/156 phép so sánh thắng. Runtime cài đặt đang
+   hoạt động, nhưng các claim hiệu năng định lượng vẫn chỉ giới hạn ở engine-only;
+   chưa đo event-to-UI.
 
 Mọi optimization engine/flag được quyết định theo benchmark và giữ portable
 default. Không gọi toàn bộ native end-to-end “xác minh xong” cho tới khi bước

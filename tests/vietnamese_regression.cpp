@@ -3,7 +3,9 @@
 
 #include <array>
 #include <cassert>
+#include <cstdint>
 #include <iostream>
+#include <string>
 #include <string_view>
 
 #include "vietnamese/unicode.hpp"
@@ -226,6 +228,148 @@ int main() {
     assert(desyncEngine.preedit() == "tiế");
     std::string committed = desyncEngine.commitText();
     assert(committed == "tiế");
+
+    // --- toUtf8: encoder nhanh phải cho byte-identical với ICU ---
+    {
+        using vipy::unicode::detail::toUtf8ViaIcu;
+        using vipy::unicode::toUtf8;
+
+        assert(toUtf8({}) == "");
+        assert(toUtf8(U"t") == "t");
+        assert(toUtf8(U"nghiêng") == "nghiêng");
+        const std::u32string nfdForm = vipy::unicode::nfd("nghiêng");
+        assert(toUtf8(nfdForm) == toUtf8ViaIcu(nfdForm));
+        assert(toUtf8(nfdForm) != "nghiêng"); // vẫn giữ dạng phân rã
+
+        // Ranh giới 1/2/3/4 byte
+        const std::u32string edges = {0x7F,   0x80,    0x7FF,   0x800,
+                                      0xFFFF, 0x10000, 0x10FFFF};
+        assert(toUtf8(edges) == toUtf8ViaIcu(edges));
+
+        // Surrogate lẻ và giá trị ngoài Unicode: phải rơi về đường lùi ICU
+        const std::u32string oddities = {U'a', 0xD800, U'b', 0xDFFF, 0x110000};
+        assert(toUtf8(oddities) == toUtf8ViaIcu(oddities));
+
+        // Differential ngẫu nhiên có định: so encoder mới với bản ICU gốc
+        uint64_t state = 0x9E3779B97F4A7C15ull;
+        auto next = [&state]() {
+            state = state * 6364136223846793005ull + 1442695040888963407ull;
+            return static_cast<uint32_t>(state >> 32);
+        };
+        for (int iter = 0; iter < 200000; ++iter) {
+            std::u32string value;
+            const int length = static_cast<int>(next() % 8);
+            for (int i = 0; i < length; ++i) {
+                const uint32_t pick = next();
+                char32_t cp;
+                switch (pick % 5) {
+                case 0:
+                    cp = static_cast<char32_t>(U'a' + pick % 26);
+                    break;
+                case 1:
+                    cp = static_cast<char32_t>(0x00E0 + pick % 0x20);
+                    break;
+                case 2:
+                    cp = static_cast<char32_t>(0x0300 + pick % 0x30);
+                    break;
+                case 3:
+                    cp = static_cast<char32_t>(0xD800 + pick % 0x800);
+                    break;
+                default:
+                    cp = static_cast<char32_t>(pick);
+                    break;
+                }
+                value.push_back(cp);
+            }
+            assert(toUtf8(value) == toUtf8ViaIcu(value));
+        }
+    }
+
+    // --- normalize / lower / upper: fast path ASCII phải khớp ICU ---
+    {
+        const auto icuNormalize = [](const std::string &value, bool nfd) {
+            UErrorCode status = U_ZERO_ERROR;
+            const auto *normalizer = nfd ? icu::Normalizer2::getNFDInstance(status)
+                                         : icu::Normalizer2::getNFCInstance(status);
+            icu::UnicodeString input = icu::UnicodeString::fromUTF8(value), output;
+            normalizer->normalize(input, output, status);
+            return vipy::unicode::fromUnicode(output);
+        };
+        const auto icuCase = [](const std::string &value, bool toUpper) {
+            icu::UnicodeString text = icu::UnicodeString::fromUTF8(value);
+            if (toUpper) {
+                text.toUpper();
+            } else {
+                text.toLower();
+            }
+            std::string out;
+            text.toUTF8String(out);
+            return out;
+        };
+        const auto check = [&](const std::string &value) {
+            assert(vipy::unicode::lower(value) == icuCase(value, false));
+            assert(vipy::unicode::upper(value) == icuCase(value, true));
+            assert(vipy::unicode::normalize(value, false) ==
+                   icuNormalize(value, false));
+            assert(vipy::unicode::normalize(value, true) ==
+                   icuNormalize(value, true));
+            assert(vipy::unicode::nfc(value) ==
+                   vipy::unicode::toUtf8(icuNormalize(value, false)));
+            assert(vipy::unicode::nfd(value) == icuNormalize(value, true));
+            const auto u32 = vipy::unicode::fromUtf8(value);
+            assert(vipy::unicode::normalize(u32, false) ==
+                   icuNormalize(value, false));
+            assert(vipy::unicode::normalize(u32, true) ==
+                   icuNormalize(value, true));
+        };
+
+        check("");
+        check("ABC");
+        check("aZ09 ,.-");
+        check("Tieng");
+        check("nghiêng");
+        check("NGHIÊNG");
+        check("tiếng");
+        check("ĂăÂâÊêÔôƠơĐđƯư");
+        check(std::string("a\0B", 3)); // NUL nhúng: không được dùng strlen
+        check(vipy::unicode::toUtf8(vipy::unicode::nfd("nghiêng")));
+
+        uint64_t state = 0xDEADBEEFCAFEBABEull;
+        auto next = [&state]() {
+            state = state * 6364136223846793005ull + 1442695040888963407ull;
+            return static_cast<uint32_t>(state >> 32);
+        };
+        for (int iter = 0; iter < 100000; ++iter) {
+            std::string value;
+            const int length = static_cast<int>(next() % 10);
+            for (int i = 0; i < length; ++i) {
+                const uint32_t pick = next();
+                char32_t cp;
+                switch (pick % 6) {
+                case 0:
+                    cp = U'A' + pick % 26;
+                    break;
+                case 1:
+                    cp = U'a' + pick % 26;
+                    break;
+                case 2:
+                    cp = U' ' + pick % 0x5F;
+                    break;
+                case 3:
+                    cp = U'à' + pick % 0x20;
+                    break;
+                case 4:
+                    cp = U'ă' + pick % 0x10;
+                    break;
+                default:
+                    cp = 0x0300 + pick % 0x20;
+                    break;
+                }
+                value += vipy::unicode::toUtf8(std::u32string{cp});
+            }
+            check(value);
+        }
+    }
 
     std::cout << "Vietnamese regression tests passed\n";
 }
