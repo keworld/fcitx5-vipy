@@ -232,7 +232,7 @@ std::string VietnamesePhonology::stripTone(const std::string &s) const {
             out.push_back(cp);
         }
     }
-    return nfc(toUtf8(out));
+    return toUtf8(unicode::normalize(out, false));
 }
 
 std::string VietnamesePhonology::stripMark(const std::string &s, int mark) const {

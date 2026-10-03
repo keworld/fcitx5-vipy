@@ -20,6 +20,12 @@ int main() {
     assert(vipy::unicode::nfd(U"đường") == vipy::unicode::nfd("đường"));
 
     VietnamesePhonology phon;
+    assert(phon.stripTone("tiếng") == "tiêng");
+    assert(phon.stripTone(vipy::unicode::toUtf8(
+               vipy::unicode::nfd("tiếng"))) == "tiêng");
+    assert(phon.stripTone("nguyễnđường") == "nguyênđương");
+    assert(phon.stripTone(vipy::unicode::toUtf8(
+               vipy::unicode::nfd("nguyễnđường"))) == "nguyênđương");
     assert(phon.placeTone("tiêng", 1) == "tiếng");
     assert(phon.placeMark("duong", 3) == "dương");
     assert(phon.placeMark("d", 4) == "đ");

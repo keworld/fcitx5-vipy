@@ -54,7 +54,10 @@ cmake -S . -B build-bench -DVIPY_BUILD_BENCHMARKS=ON -DBUILD_TESTING=OFF
 cmake --build build-bench --target vipy-vietnamese-benchmark
 ./build-bench/vipy-vietnamese-benchmark --raw-file latency-samples.csv
 ./build-bench/vipy-vietnamese-benchmark --startup-only
+./build-bench/vipy-vietnamese-benchmark --strip-tone-only
 ```
+`--strip-tone-only` measures focused NFC/NFD `stripTone()` workloads. These
+benchmarks measure the engine only, not Fcitx/client UI latency.
 4. Cài đặt vào hệ thống: 
 ```
 

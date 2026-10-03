@@ -143,21 +143,28 @@ P004/P005/P006 và N010/N011/N012.
 
 ### 4.3 Đo đường Fcitx đầu-cuối
 
-Chưa hoàn tất phép đo end-to-end. Môi trường có Fcitx5 5.1.23 và engine
-`vi-vipy` đang hoạt động, nhưng addon đang chạy là bản đã cài trong hệ thống,
-không phải module build trong branch này. Không thay thế/restart input method
-server người dùng. Ba lần thử daemon isolated D-Bus/Xvfb với staged paths,
-explicit addon enable và profile tạm đều chỉ nạp keyboard IM; `vi-vipy` không
-được discover/load. Các lần thử và kết quả ghi ở F004; dừng sau ba lần theo
-loop guard, không suy đoán đây là lỗi source module. Vì vậy chưa đo latency
-adapter, UI hay pixel-display; benchmark engine không được dùng thay thế.
+Fcitx5 5.1.23 đang chạy PID 25549, `fcitx5-remote -n` trả `vi-vipy`, và
+`/proc/25549/maps` xác nhận module đang load từ `/usr/lib/fcitx5/vipy.so`.
+Theo xác nhận của người dùng, gói đang cài được build từ trạng thái source
+hiện tại bằng PKGBUILD tại `/home/keworld/test-aur/fcitx5-vipy-git/`; do đó
+coi runtime là phiên bản source hiện tại. Build ID/SHA-256 khác với module
+Release benchmark riêng là do đây là các lần build riêng, không phải bằng
+chứng source khác nhau. Không restart/cài đè phiên người dùng.
 
-Để hoàn tất phép đo này sau khi có harness cô lập, chạy addon trong một phiên
-Fcitx5 kiểm thử riêng với client hỗ trợ client
-preedit và một client/đường fallback dùng input panel nếu môi trường cho phép.
-Đo từ thời điểm nhận key event đến khi commit/preedit được cập nhật bằng cách
-dùng tracing/instrumentation tạm thời, đặt ở adapter `VipyState` và không để
-log đồng bộ hoặc instrumentation đó trong build production. Ghi riêng:
+Trong lượt đánh giá ngày 2026-10-03, không có `perf`, `strace`, `bpftrace`,
+`xdotool` hay `ydotool`; chỉ truy vấn được tên IM và mapping module. Không
+gắn debugger, không gửi phím tổng hợp vào ứng dụng người dùng. Vì vậy phép đo
+đã hoàn tất cho engine source Release, nhưng event→adapter/UI/client latency
+và pixel-display vẫn chưa đo được. `gprof -pg` có instrumentation intrusive
+và chỉ dùng xếp hạng source hotspots, không phải latency thật hoặc phân bổ
+event-to-UI.
+
+Để hoàn tất E2E khi có harness input client cô lập, chạy addon trong một phiên
+Fcitx5 kiểm thử riêng với client hỗ trợ client preedit và một client/đường
+fallback dùng input panel nếu môi trường cho phép. Đo từ thời điểm nhận key
+event đến khi commit/preedit được cập nhật bằng tracing/instrumentation tạm
+thời tại `VipyState`; không để log đồng bộ/instrumentation đó trong production.
+Ghi riêng:
 
 * latency key event → kết thúc `processKey()`;
 * latency key event → hoàn tất `updatePreedit()`/commit call;
@@ -359,6 +366,80 @@ như không đổi, đúng theo giả thuyết.
 trung đúng nhánh shape-validation commit, không gán tăng tốc cho các workload
 không gọi hàm này.
 
+#### P008 — Đo lại hotspot phonology và đánh giá ứng viên kế tiếp
+
+**Môi trường/workload:** GCC 16.2.1, Linux x86_64, portable Release `-O3`,
+bundled dictionary 47,455 bytes; benchmark 5 warm-up + 30×100, 7 process runs.
+Thêm profile Release `-pg` trên 13 engine workloads; profile có function
+instrumentation và khoảng 0.60 s sampled time.
+
+**Current engine baseline (median của bảy process summaries):**
+
+| Workload | processKey median | p95 |
+| -------- | ----------------: | --: |
+| Telex `tieengs` | 5.58 µs | 16.72 µs |
+| Telex `dduowngf` | 6.12 µs | 18.98 µs |
+| VNI `du7ng2` | 5.14 µs | 15.68 µs |
+| VNI `a8` | 8.18 µs | 8.80 µs |
+| Commit spell-check OFF | 2.06 µs commit | 2.28 µs commit |
+
+**Profile signal:** `stripTone()` 10.0% sampled self time (252,000 calls),
+`unicode::toUtf8(u32string)` 8.3% (3,055,504 calls), `stripCombining()` 6.7%
+(1,277,556), `finalOf()` 5.0% (1,316,001), `prefixOf()` 5.0% (234,500),
+`isValidShape()` 5.0% (206,500). `restoreCase()` and `InputSchema::match()`
+each accounted for 1.7% sampled self time. These percentages include `-pg`
+distortion and sampling effects; they are not direct user-latency attribution.
+
+**Assessment:** `restoreCase()` and `InputSchema::match()` are not priorities
+from this profile. `updatePreedit()` is outside the standalone engine
+benchmark; do not optimize its Fcitx text setters based on source appearance.
+`stripTone()` and Unicode conversion are measurable engine candidates, but
+the profile alone does not prove which simplification is equivalent. Any next
+change needs a focused benchmark and exact NFC/NFD/tone regressions.
+
+**Decision: NO CODE CHANGE.** Keep the current implementation. Next focused
+measurement target is `stripTone()`; defer adapter/UI decisions until safe
+E2E instrumentation is available in a controlled Fcitx client.
+
+#### P009 — NFC-normalize filtered code points directly in `stripTone()`
+
+**Observation:** `stripTone()` NFD-normalized its input to U32, removed tone
+marks, encoded the result to UTF-8, then called `nfc()` which decoded and
+normalized those bytes again.
+
+**Hypothesis:** Normalize the filtered U32 sequence directly to NFC, then
+encode once. This removes one intermediate UTF-8 encode/decode pair without
+changing the public UTF-8 result or canonical output.
+
+**Change:** Replace `nfc(toUtf8(out))` with
+`toUtf8(unicode::normalize(out, false))`. Regression coverage asserts exact
+outputs for NFC and NFD forms of `tiếng` and `nguyễnđường`. Added the
+`--strip-tone-only` benchmark mode to measure four fixed NFC/NFD workloads and
+validate their expected outputs before timing.
+
+**Measurement:** GCC 16.2.1 portable Release `-O3`; same build, machine, data,
+benchmark executable, 7 process runs per version. Each focused run uses 5
+warm-up batches followed by 30 measured batches of 100,000 calls per input.
+Median of per-run medians/p95, in ns/call:
+
+| Workload | Before | After | Median change | p95 change |
+| -------- | -----: | ----: | ------------: | ---------: |
+| `tiếng` NFC | 698 / 705 | 602 / 610 | -13.8% | -13.5% |
+| `tiếng` NFD | 693 / 704 | 604 / 612 | -12.8% | -13.1% |
+| `nguyễnđường` NFC | 1,288 / 1,296 | 1,136 / 1,144 | -11.8% | -11.7% |
+| `nguyễnđường` NFD | 1,292 / 1,297 | 1,142 / 1,150 | -11.6% | -11.3% |
+
+All four focused workloads improved in all 7 paired process runs. The full
+engine benchmark showed commit-no-spellcheck median/p95 changing from
+2,055/2,283 ns to 1,969/2,071 ns, and macro commit from 1,115/1,237 ns to
+1,048/1,097 ns. Ordinary Telex/VNI processKey medians were mixed and changed
+by at most about 1.4%, so this is not a general per-key latency claim. CTest
+passed 4/4, including the new NFC/NFD behavior assertions.
+
+**Decision: KEEP.** The direct target improves reproducibly and the Unicode
+oracle remains exact. Attribute the gain to `stripTone()` and affected commit
+paths only. Adapter/UI remains unmeasured and unchanged.
+
 ### Giai đoạn 3 — Adapter/UI Fcitx5 — chưa tối ưu UI vì thiếu E2E measurement
 
 Không thay đổi `VipyState::updatePreedit()`/key handling: chưa có adapter/UI
@@ -429,10 +510,13 @@ mặc định; không tuyên bố các flags này tối ưu phổ quát.
 * `Agent/IMPORTANT_NOTES.md` ghi baseline, P004/P005/P006/P007, rejected approaches,
   build flag decision, warnings và verified cursor API; README đồng bộ
   XDG/CMake/benchmark.
-* Người dùng xác nhận bản đã cài gõ ổn và Fcitx hiện báo `vi-vipy`; adapter/UI
-  latency vẫn chưa có số đo end-to-end. Ba smoke-test daemon trước đó chưa
-  discover staged branch addon, chi tiết F004; không đánh đồng runtime bản cài
-  với phép đo module vừa build.
+* Người dùng xác nhận bản đã cài gõ ổn; hiện tại IM là `vi-vipy` và PID Fcitx
+  load `/usr/lib/fcitx5/vipy.so`. Adapter/UI latency vẫn chưa có số đo
+  end-to-end. Người dùng xác nhận gói runtime được build từ source hiện tại qua
+  `/home/keworld/test-aur/fcitx5-vipy-git/PKGBUILD`; Build ID/hash khác với
+  benchmark module chỉ phản ánh các lần build riêng. Ba smoke-test daemon
+  trước đó chưa discover staged branch addon, chi tiết F004; điều đó không
+  phủ định xác nhận về gói đang chạy.
 
 ## 6. Cổng quyết định (go/no-go)
 
@@ -446,16 +530,17 @@ mặc định; không tuyên bố các flags này tối ưu phổ quát.
 
 ## 7. Thứ tự ưu tiên và phạm vi thay đổi
 
-1. **Hoàn tất:** Baseline engine, flow map phonology, P004/P005/P006/P007,
+1. **Hoàn tất:** Baseline engine, flow map phonology, P004/P005/P006/P007/P009,
    Backspace correction, XDG dictionary priority, missing-data warning,
    Release flag comparison. Người dùng xác nhận bản đang cài hoạt động tốt.
 2. **Đã đo:** direct suffix rewrite và `canPlaceMark()` rewrite bị benchmark
    bác bỏ; Unicode path, result contract, ASCII schema dispatch và NFC
    simplification trong `isValidShape()` giữ lại theo bằng chứng. Build flags
    native/LTO vẫn OFF mặc định do không cải thiện nhất quán.
-3. **Pending:** E2E Fcitx/client latency trace. Runtime cài đặt được người dùng
-   xác nhận hoạt động, nhưng các claim hiệu năng định lượng vẫn chỉ giới hạn ở
-   engine-only; chưa đo event-to-UI.
+3. **Đã đo engine lại; pending E2E:** P008 ghi baseline 7-run và `gprof`
+   hotspots; P009 tối ưu trực tiếp `stripTone()` với mức giảm 11.6–13.8% trên
+   bốn NFC/NFD workloads. Runtime cài đặt đang hoạt động, nhưng các claim hiệu
+   năng định lượng vẫn chỉ giới hạn ở engine-only; chưa đo event-to-UI.
 
 Mọi optimization engine/flag được quyết định theo benchmark và giữ portable
 default. Không gọi toàn bộ native end-to-end “xác minh xong” cho tới khi bước

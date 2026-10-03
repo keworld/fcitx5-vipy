@@ -1,12 +1,16 @@
 #include "vietnamese/vietnamese_input_method.hpp"
+#include "vietnamese/vietnamese_phonology.hpp"
+#include "vietnamese/unicode.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 using vipy::InputMethod;
@@ -18,6 +22,7 @@ namespace {
 constexpr int warmupBatches = 5;
 constexpr int measuredBatches = 30;
 constexpr int repetitionsPerBatch = 100;
+constexpr int stripToneIterations = 100000;
 
 struct Workload {
     const char *name;
@@ -145,6 +150,57 @@ void writeRawMetric(std::ostream &out, const std::string &workload,
     }
 }
 
+int runStripToneBenchmark() {
+    using vipy::vietnamese::VietnamesePhonology;
+    VietnamesePhonology phonology;
+    struct StripToneWorkload {
+        const char *name;
+        std::string input;
+        const char *expected;
+    };
+    const std::array<StripToneWorkload, 4> workloads = {{
+        {"strip-tone-nfc", "tiếng", "tiêng"},
+        {"strip-tone-nfd", vipy::unicode::toUtf8(vipy::unicode::nfd("tiếng")),
+         "tiêng"},
+        {"strip-tone-long-nfc", "nguyễnđường", "nguyênđương"},
+        {"strip-tone-long-nfd",
+         vipy::unicode::toUtf8(vipy::unicode::nfd("nguyễnđường")),
+         "nguyênđương"},
+    }};
+
+    std::cout << "workload,iterations,batches,median_ns_per_call,"
+                 "p95_ns_per_call,checksum\n";
+    for (const auto &workload : workloads) {
+        if (phonology.stripTone(workload.input) != workload.expected) {
+            std::cerr << "Unexpected stripTone result in workload "
+                      << workload.name << '\n';
+            return 1;
+        }
+        std::vector<int64_t> samples;
+        samples.reserve(measuredBatches);
+        size_t checksum = 0;
+        for (int batch = 0; batch < warmupBatches + measuredBatches; ++batch) {
+            const auto start = Clock::now();
+            for (int i = 0; i < stripToneIterations; ++i) {
+                checksum += phonology.stripTone(workload.input).size();
+            }
+            const auto stop = Clock::now();
+            if (batch >= warmupBatches) {
+                const auto elapsed =
+                    std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        stop - start)
+                        .count();
+                samples.push_back(elapsed / stripToneIterations);
+            }
+        }
+        std::cout << workload.name << ',' << stripToneIterations << ','
+                  << measuredBatches << ',' << percentile(samples, 0.50)
+                  << ',' << percentile(samples, 0.95) << ',' << checksum
+                  << '\n';
+    }
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -160,9 +216,13 @@ int main(int argc, char **argv) {
         return 0;
     }
 
+    if (argc == 2 && std::string(argv[1]) == "--strip-tone-only") {
+        return runStripToneBenchmark();
+    }
+
     if (argc != 1 && argc != 3) {
         std::cerr << "Usage: vipy-vietnamese-benchmark "
-                     "[--startup-only | --raw-file PATH]\n";
+                     "[--startup-only | --strip-tone-only | --raw-file PATH]\n";
         return 2;
     }
 
