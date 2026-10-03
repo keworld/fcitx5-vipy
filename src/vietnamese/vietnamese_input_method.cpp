@@ -100,56 +100,62 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
         return result(false, std::move(c));
     }
 
-    // Phím điều hướng
-    static const std::vector<std::string> nav = {
-        "Left", "Up", "Right", "Down",
-        "Home", "End", "PageUp", "PageDown", "Delete"
-    };
-    if (std::find(nav.begin(), nav.end(), key) != nav.end() || key == "Tab") {
-        if (preedit_.empty())
-            return result();
-        auto c = commitText();
-        reset();
-        return result(false, std::move(c));
-    }
-
-    // Phím Escape: hủy preedit
-    if (key == "Escape") {
-        if (!preedit_.empty()) {
+    // Mọi tên phím đặc biệt ở dưới (điều hướng, Tab, Escape, Return,
+    // Space, BackSpace) đều dài tối thiểu 2 byte. Phím 1 ký tự — tức mọi
+    // chữ/số ASCII đi m qua đây — không thể khớp tên nào, nên bỏ qua trọn
+    // khối so khớp thay vì trải 14 phép so sánh chuỗi trên mỗi phím.
+    if (key.size() > 1) {
+        // Phím điều hướng
+        static const std::vector<std::string> nav = {
+            "Left", "Up", "Right", "Down",
+            "Home", "End", "PageUp", "PageDown", "Delete"
+        };
+        if (std::find(nav.begin(), nav.end(), key) != nav.end() || key == "Tab") {
+            if (preedit_.empty())
+                return result();
+            auto c = commitText();
             reset();
+            return result(false, std::move(c));
+        }
+
+        // Phím Escape: hủy preedit
+        if (key == "Escape") {
+            if (!preedit_.empty()) {
+                reset();
+                return result(true);
+            }
+            return result();
+        }
+
+        // Enter / Space: commit văn bản
+        if (key == "Return" || key == "Space") {
+            if (preedit_.empty())
+                return result();
+            auto c = commitText();
+            reset();
+            return result(false, std::move(c));
+        }
+
+        // Backspace: xóa ký tự
+        if (key == "BackSpace") {
+            if (preedit_.empty())
+                return result();
+            if (!raw_.empty())
+                raw_.pop_back();
+            if (!literal_.empty())
+                literal_.pop_back();
+            else {
+                auto u = unicode::fromUtf8(base_);
+                if (!u.empty())
+                    u.pop_back();
+                base_ = unicode::toUtf8(u);
+                base_ = reconstructCached(base_);
+            }
+            sync();
+            lonePending_ = false;
+            rawFallbackValid_ = false;
             return result(true);
         }
-        return result();
-    }
-
-    // Enter / Space: commit văn bản
-    if (key == "Return" || key == "Space") {
-        if (preedit_.empty())
-            return result();
-        auto c = commitText();
-        reset();
-        return result(false, std::move(c));
-    }
-
-    // Backspace: xóa ký tự
-    if (key == "BackSpace") {
-        if (preedit_.empty())
-            return result();
-        if (!raw_.empty())
-            raw_.pop_back();
-        if (!literal_.empty())
-            literal_.pop_back();
-        else {
-            auto u = unicode::fromUtf8(base_);
-            if (!u.empty())
-                u.pop_back();
-            base_ = unicode::toUtf8(u);
-            base_ = reconstructCached(base_);
-        }
-        sync();
-        lonePending_ = false;
-        rawFallbackValid_ = false;
-        return result(true);
     }
 
     // Ký tự không phải chữ/số ASCII: commit và chuyển tiếp

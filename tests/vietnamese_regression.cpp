@@ -229,6 +229,66 @@ int main() {
     std::string committed = desyncEngine.commitText();
     assert(committed == "tiế");
 
+    // --- P013: mọi phím đặc biệt phải dispatch y hệt sau khi chặn theo độ dài ---
+    // Nhóm phím điều hướng + Tab: commit nội dung đang compose rồi trả tiếp.
+    for (const std::string &key : {"Left", "Up", "Right", "Down", "Home",
+                                   "End", "PageUp", "PageDown", "Delete",
+                                   "Tab"}) {
+        VietnameseInputMethod engine;
+        assert(type(engine, "tieeng") == "tiêng");
+        const auto r = engine.processKey(key);
+        assert(!r.consumed);
+        assert(r.commit == "tiêng");
+        assert(engine.preedit().empty());
+    }
+
+    // Escape: hủy preedit, tiêu thụ phím, không commit.
+    {
+        VietnameseInputMethod engine;
+        assert(type(engine, "tieeng") == "tiêng");
+        const auto r = engine.processKey("Escape");
+        assert(r.consumed);
+        assert(r.commit.empty());
+        assert(engine.preedit().empty());
+    }
+
+    // Escape khi preedit rỗng: không tiêu thụ, không commit.
+    {
+        VietnameseInputMethod engine;
+        const auto r = engine.processKey("Escape");
+        assert(!r.consumed);
+        assert(r.commit.empty());
+    }
+
+    // Return / Space: commit rồi trả tiếp.
+    for (const std::string &key : {"Return", "Space"}) {
+        VietnameseInputMethod engine;
+        assert(type(engine, "tieeng") == "tiêng");
+        const auto r = engine.processKey(key);
+        assert(!r.consumed);
+        assert(r.commit == "tiêng");
+        assert(engine.preedit().empty());
+    }
+
+    // Phím chữ 1 ký tự vẫn phải đi qua logic Telex, không bị guard bỏ sót.
+    {
+        VietnameseInputMethod loneW;
+        assert(type(loneW, "w") == "ư");   // "w" đứng một mình -> ư
+        VietnameseInputMethod plain;
+        assert(type(plain, "a") == "a");
+        VietnameseInputMethod tone;
+        assert(type(tone, "tieeng") == "tiêng");
+    }
+
+    // Phím 1 ký tự khi preedit rỗng phải được tiêu thụ như bình thường.
+    {
+        VietnameseInputMethod engine;
+        const auto r = engine.processKey("s");
+        assert(r.consumed);
+        assert(r.commit.empty());
+        assert(engine.preedit() == "s");
+    }
+
     // --- toUtf8: encoder nhanh phải cho byte-identical với ICU ---
     {
         using vipy::unicode::detail::toUtf8ViaIcu;

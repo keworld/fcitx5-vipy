@@ -536,6 +536,74 @@ binary trộn chung một nhãn; đồng thời thiếu nhánh đối chứng. �
 trên cây này, có nhánh đối chứng nhiễu hợp lệ và output byte-identical. Vẫn
 không phải claim về Fcitx adapter/UI.
 
+**P013 — So khớp phím đặc biệt (`processKey()`):** Profile HEAD sau P012 xếp
+`std::operator==(std::string const&, char const*)` **đầu bảng phẳng, 10.45% self
+time, 2,684,513 calls** (≈8.6 mỗi `processKey`, tổng 311,500 calls). Đọc source
+xác nhận nguyên nhân: trước khi chạy bất kỳ logic tiếng Việt nào,
+`vietnamese_input_method.cpp:104-136` chạy `std::find` trên `vector<string>` 9
+phím điều hướng, rồi so với `"Tab"`, `"Escape"`, `"Return"`, `"Space"`,
+`"BackSpace"` — 14 phép so sánh chuỗi đầy đủ, mỗi cái gồm `strlen` + `memcmp`.
+Mọi tên phím đặc biệt dài ≥2 trừ `w`/`W`; một kiểm tra `key.size()` loại bỏ ~12/14
+phép so sánh với phím chữ cái thường. Giữ nguyên kết quả dispatch.
+
+**P014 — `InputSchema::match()`:** 269,500 calls, **10.45% self-time** — hàm do
+project tự viết có self-time cao nhất. P008 từng ghi "no supported case for
+optimizing" khi mới ở 1.7%; nay các bước rẻ đã lấy hết nên cần đo lại. Cấu trúc
+hiện tại tra **tối đa 3 hash-map mỗi lần gọi**: `tones_.find(k)`, rồi
+`marks_.find(k)`, còn `pairs_` tra bằng khoá 2 ký tự dựng động. Bộ khoá của
+`tones_` và `marks_` rời nhau và đều dài đúng 1 (Telex: `s f r x j` vs
+`w a e o d`; VNI: `1-5` vs `6-9`), nên gộp hai bảng thành một bảng có nhãn loại
+và chặn theo độ dài khoá là tương đương ngữ nghĩa.
+
+**P015 — `stripCombining()`:** 1,046,556 calls, 7.46% self-time. Hàm lọc dấu
+tổ hợp sau NFD; hiện `out` không `reserve()` nên mỗi lần gọi phải cấp phát lại
+vài lần, và vẫn gọi `isCombining()` cho từng code point kể cả khi chuỗi thuần
+ASCII — mà ASCII thì không thể có dấu tổ hợp (cùng dữ kiện Unicode P012 dùng).
+Thêm `reserve()` và early-out ASCII.
+
+**Thứ tự thực hiện P013–P015:** mỗi cái một chu kỳ đo riêng theo quy tắc 1; micro
+đo từng hàm trước, rồi xác nhận bằng engine benchmark xen kẽ có nhánh đối chứng
+(W003). Không gộp ba thay đổi vào một phép đo. Không cái nào được ghi KEEP cho
+tới khi vượt sàn nhiễu đo được.
+
+**Kết quả chu kỳ P013–P015 (16 vòng xen kẽ, 5 nhánh: baseline / clone đối chứng
+/ P013 / P015 / cả hai):** delta ghép cặp theo vòng so baseline — clone `+0.2%`
+(đối chứng, 9/16 vòng chậm hơn), **P013 `-0.4%` (7/16 chậm hơn)**, **P015 `-1.8%`
+(1/16 chậm hơn)**, cả hai `-3.1%` (3/16 chậm hơn). Tổng median 34.036 / 34.241 /
+33.708 / 33.563 / 33.438 ns; cả hai so clone `-2.3%`.
+
+- **P015 — KEEP.** Early-out ASCII là toàn bộ lợi ích; đo tách bốn nhánh cho thấy
+  `reserve()` một mình gần như vô ích (205→201 ns) nên đã bỏ. Micro `-32%`
+  (`strip-ascii`), `-38%` (`strip-long`); ở engine `-1.8%` nhưng nhanh hơn ở
+  **15/16 vòng**.
+- **P013 — KEEP, nhưng phải nói đúng.** Ở mức tổng P013 gần như vô hình (`-0.4%`,
+  tương đương nhánh đối chứng). Giá trị thật nằm ở `plain-literal` — phím chữ
+  thường, phím người dùng gõ nhiều nhất: **44 ns so 56 ns của cả baseline lẫn
+  clone, thắng 16/16 vòng (-21%)**; nhánh chỉ-P015 lại *làm chậm* đúng workload đó
+  lên 59 ns, nên phần lợi ích quy được cho P013. Tổng bị che vì bị workload
+  commit/spellcheck/backspace (2.300–5.000 ns) áp đảo, ở đó 12 ns chỉ là 0,3%.
+- **P014 — đo rồi cố ý KHÔNG làm.** Micro dựng trước khi sửa cho thấy
+  `match()` với khoá không thuộc bảng nào (trường hợp xấu nhất, phải trả cả hai
+  phép find hỏng) chỉ tốn **88 ns cho cả hàm**; các đường khớp tốn 928–2.028 ns vì
+  phải chạy `wordTone`/`stripTone`/`placeTone`. Hash lookup không phải nút thắt,
+  nên gộp bảng không thể chạm tới phần tốn kém. Không refactor code dispatch dùng
+  chung chỉ để mua một lượng không đo được.
+
+**Oracle byte-identical:** cả 5 nhánh đều ra cùng hash `84692060dc764459` trên bộ
+khoá phím đầy đủ (14 tên phím đặc biệt + mọi ký tự ASCII in được + tiếng Việt
+dựng sẵn) × 6 tiền tố × (3 BackSpace rồi Escape) × Telex và VNI, băm
+`consumed`/`commit`/`preedit` ở từng bước. Debug và Release đều CTest 4/4.
+
+**E2E harness (F004) — đánh giá lại:** Máy đang chạy session **X11**
+(`XDG_SESSION_TYPE=x11`, `DISPLAY=:0`), đã có `Xvfb` và `dbus-run-session`, và
+Fcitx5 5.1.23 cài sẵn `libtestfrontend.so`/`libtestim.so`/`libtestui.so`. Thiếu
+duy nhất là công cụ tiêm phím tổng hợp: `xdotool` chưa có (`xorg-xdotool` trên
+Arch, cần sudo), hoặc `ydotool` nếu chuyển sang Wayland. Vì vậy F004 **không còn
+bị chặn bởi gói thiếu hay bởi việc dựng Xvfb/D-Bus riêng**; phần khó còn lại là
+thiết kế phép đo (Fcitx không có API tiêm phím được hỗ trợ, addon test không
+phải harness tổng quát, và cần một client X11 có input context để nhận commit).
+Vẫn hoãn sau P013–P015 vì đụng tới hạ tầng input method của máy đang chạy.
+
 ### Giai đoạn 3 — Adapter/UI Fcitx5 — chưa tối ưu UI vì thiếu E2E measurement
 
 Không thay đổi `VipyState::updatePreedit()`/key handling: chưa có adapter/UI

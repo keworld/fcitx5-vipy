@@ -41,6 +41,20 @@ const std::vector<U32> vowelsRaw = {
 // ===== Tiện ích chuẩn hóa (giữ nguyên như bản gốc) =====
 
 U32 stripCombining(const U32 &s) {
+    // Mọi code point ASCII đều có combining class 0, nên với đầu vào thuần ASCII
+    // thì NFD là hàm nhận dạng và không có dấu tổ hợp nào để lọc: chuỗi gốc đã là
+    // kết quả. Trả về `s` tránh cả lượt NFD lẫn lần cấp phát lại.
+    bool ascii = true;
+    for (char32_t cp : s) {
+        if (cp >= 0x80) {
+            ascii = false;
+            break;
+        }
+    }
+    if (ascii) {
+        return s;
+    }
+
     U32 out;
     for (char32_t cp : nfd(s)) {
         if (!unicode::isCombining(cp)) {
