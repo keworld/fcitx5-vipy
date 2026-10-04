@@ -559,5 +559,62 @@ int main() {
         assert(engine.commitText() == "thu");
     }
 
+    // --- BackSpace ở chế độ literal: xử lý lại raw_ còn lại
+    // để trở lại làm việc với Tiếng Việt khi chuỗi còn lại
+    // khả thi về âm vị học, thay vì ở lại literal mãi ---
+    {
+        VietnameseInputMethod engine;
+        engine.setConfig("enable_spell_check", true);
+        engine.setConfig("enable_auto_decompose", true);
+
+        assert(type(engine, "par") == "par");
+        engine.processKey("BackSpace");
+        assert(engine.preedit() == "pa");
+        engine.processKey("BackSpace");
+        assert(engine.preedit() == "p");
+        engine.processKey("h");
+        assert(engine.preedit() == "ph");
+        engine.processKey("a");
+        assert(engine.preedit() == "pha");
+        engine.processKey("n");
+        assert(engine.preedit() == "phan");
+        engine.processKey("x");
+        assert(engine.preedit() == "phấn");
+        engine.reset();
+
+        assert(type(engine, "micr") == "micr");
+        engine.processKey("BackSpace");
+        assert(engine.preedit() == "mic");
+        engine.processKey("s");
+        assert(engine.preedit() == "míc");
+        engine.reset();
+
+        assert(type(engine, "win") == "win");
+        engine.processKey("BackSpace");
+        assert(engine.preedit() == "ưi");
+        engine.processKey("n");
+        assert(engine.preedit() == "win");
+        engine.reset();
+
+        assert(type(engine, "lera") == "lera");
+        engine.processKey("BackSpace");
+        assert(engine.preedit() == "lẻ");
+        engine.processKey("n");
+        assert(engine.preedit() == "lẻn");
+        engine.reset();
+
+        assert(type(engine, "lerr") == "ler");
+        engine.processKey("BackSpace");
+        assert(engine.preedit() == "lẻ");
+        engine.reset();
+
+        assert(type(engine, "ww") == "w");
+        engine.processKey("BackSpace");
+        assert(engine.preedit() == "ư");
+        engine.processKey("w");
+        assert(engine.preedit() == "w");
+        engine.reset();
+    }
+
     std::cout << "Vietnamese regression tests passed\n";
 }

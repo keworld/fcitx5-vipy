@@ -209,6 +209,16 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
             if (!literal_.empty()) {
                 literal_.pop_back();
                 raw_.pop_back();
+                if (raw_.empty()) {
+                    sync();
+                    lonePending_ = false;
+                } else {
+                    const std::string replay = raw_;
+                    reset();
+                    for (char c : replay)
+                        processKey(std::string(1, c));
+                }
+                return result(true);
             } else {
                 auto u = unicode::fromUtf8(base_);
                 if (!u.empty()) {
