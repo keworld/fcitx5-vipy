@@ -220,7 +220,8 @@ int runCanGrowBenchmark() {
                  "p95_ns_per_call,expected,checksum\n";
     for (const auto &[name, input] : workloads) {
         const bool expected = name != std::string("can-grow-invalid") &&
-                              name != std::string("can-grow-long-input");
+                              name != std::string("can-grow-long-input") &&
+                              name != std::string("can-grow-eight-codepoints");
         if (phonology.canGrow(input) != expected) {
             std::cerr << "Unexpected canGrow result in workload " << name
                       << '\n';
@@ -322,7 +323,7 @@ int main(int argc, char **argv) {
         {"commit-no-macro", InputMethod::Telex, "ko", 0, true, false, false,
          false, "ko"},
         {"long-input", InputMethod::Telex, "nguyeenxthij", 0, false, false,
-         false, false, "nguyễnthij"},
+         false, false, "nguyeenxthij"},
     };
 
     std::cout << "workload,operation,samples,median_ns,p95_ns,p99_ns,min_ns,"

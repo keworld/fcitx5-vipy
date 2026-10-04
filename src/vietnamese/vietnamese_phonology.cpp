@@ -21,7 +21,7 @@ namespace {
 // ===== Bảng dữ liệu gốc (giữ nguyên nội dung, sẽ được sort 1 lần khi khởi tạo) =====
 const std::vector<U32> onsetsRaw = {
     U"b", U"c", U"d", U"đ", U"g", U"h", U"k", U"l", U"m", U"n",
-    U"p", U"q", U"r", U"s", U"t", U"v", U"x", U"ch", U"gh", U"gi",
+    U"q", U"r", U"s", U"t", U"v", U"x", U"ch", U"gh", U"gi",
     U"kh", U"nh", U"ng", U"ph", U"qu", U"th", U"tr", U"ngh"
 };
 
@@ -208,7 +208,12 @@ bool isRhymePrefixBare(std::u32string_view s) {
     for (size_t i = 1; i < s.size(); ++i) {
         const auto vowel = s.substr(0, i);
         const auto final = s.substr(i);
-        if ((isVowelBare(vowel) || isNucleusPrefixBare(vowel)) &&
+        const bool nucleusOk = isVowelBare(vowel)
+            ? (vowel.size() == 1 || vowel == U"ie" ||
+               vowel == U"uo" || vowel == U"oa" ||
+               vowel == U"ua" || vowel == U"uye")
+            : isNucleusPrefixBare(vowel);
+        if (nucleusOk &&
             std::any_of(finals.begin(), finals.end(),
                         [final](const U32 &ending) {
                             return startsWith(ending, final);
@@ -304,6 +309,12 @@ std::string VietnamesePhonology::stripMark(const std::string &s, int mark) const
 bool VietnamesePhonology::isConsonant(const std::string &s) const {
     auto x = lower(s);
     return in(x, onsets) || in(x, finals);
+}
+
+std::string VietnamesePhonology::getFinalConsonant(const std::string &s) const {
+    auto b = lowerBare(s);
+    auto onset = onsetOf(b);
+    return toUtf8(finalOf(b.substr(onset.size())));
 }
 
 bool VietnamesePhonology::isVowel(const std::string &s) const {
@@ -408,8 +419,7 @@ bool VietnamesePhonology::canGrow(const std::string &s) const {
                 onsets.begin(), onsets.end(),
                 [prefix](const U32 &onset) { return startsWith(onset, prefix); });
             if (matches) {
-                onsetLength = length;
-                break;
+                return length == b.size();
             }
         }
     }

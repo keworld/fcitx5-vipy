@@ -21,8 +21,8 @@ static std::string type(VietnameseInputMethod &engine, const std::string &keys) 
 
 static bool referenceCanGrow(const VietnamesePhonology &phon,
                              const std::string &input) {
-    static constexpr std::array<std::string_view, 28> onsets = {
-        "b", "c", "d", "g", "h", "k", "l", "m", "n", "p", "q", "r",
+    static constexpr std::array<std::string_view, 27> onsets = {
+        "b", "c", "d", "g", "h", "k", "l", "m", "n", "q", "r",
         "s", "t", "v", "x", "ch", "gh", "gi", "kh", "nh", "ng", "ph",
         "qu", "th", "tr", "ngh", "d"};
     const auto bare = vipy::unicode::fromUtf8(phon.bare(
@@ -45,8 +45,7 @@ static bool referenceCanGrow(const VietnamesePhonology &phon,
             if (length <= bare.size() &&
                 phon.isOnsetPrefix(vipy::unicode::toUtf8(
                     bare.substr(0, length)))) {
-                onset = bare.substr(0, length);
-                break;
+                return length == bare.size();
             }
         }
     }
@@ -96,7 +95,7 @@ int main() {
 
     VietnamesePhonology phon;
     assertCanGrowDifferential(phon);
-    assert(phon.canGrow("nghiêung"));
+    assert(!phon.canGrow("nghiêung"));
     assert(!phon.isValidShape("nghiêung"));
     assert(phon.stripTone("tiếng") == "tiêng");
     assert(phon.stripTone(vipy::unicode::toUtf8(
@@ -134,6 +133,19 @@ int main() {
     assert(!phon.isValidShape(vipy::unicode::toUtf8(
         vipy::unicode::nfd("iêuc"))));
 
+    assert(phon.canGrow("p"));
+    assert(phon.canGrow("ph"));
+    assert(!phon.canGrow("pa"));
+    assert(!phon.canGrow("par"));
+    assert(phon.canGrow("toan"));
+    assert(phon.canGrow("tuan"));
+    assert(phon.canGrow("suon"));
+    assert(!phon.canGrow("uin"));
+    assert(!phon.canGrow("ieuc"));
+    assert(phon.getFinalConsonant("mic") == "c");
+    assert(phon.getFinalConsonant("tiêng") == "ng");
+    assert(phon.getFinalConsonant("le") == "");
+
     VietnameseInputMethod telex;
     assert(type(telex, "tieengs") == "tiếng");
     telex.reset();
@@ -156,6 +168,14 @@ int main() {
     assert(telexSchema.match("t", "W").type ==
            vipy::vietnamese::ActionType::LoneW);
     assert(telexSchema.isTone("ẞ") == -1);
+    assert(telexSchema.match("cat", "s").type ==
+           vipy::vietnamese::ActionType::Tone);
+    assert(telexSchema.match("cat", "f").type ==
+           vipy::vietnamese::ActionType::None);
+    assert(telexSchema.match("mic", "r").type ==
+           vipy::vietnamese::ActionType::None);
+    assert(telexSchema.match("mic", "s").type ==
+           vipy::vietnamese::ActionType::Tone);
 
     VietnameseInputMethod vni(InputMethod::Vni);
     assert(type(vni, "a8") == "ă");
@@ -194,8 +214,8 @@ int main() {
     VietnameseInputMethod decomposeEngine;
     decomposeEngine.setConfig("enable_spell_check", false); // cô lập, chỉ xét autoDecompose
     decomposeEngine.setConfig("enable_auto_decompose", true);
-    assert(type(decomposeEngine, "ieeuc") == "iêuc");   // reconstruction ráp đúng "iêuc"
-    assert(decomposeEngine.commitText() == "ieeuc");    // isValidShape("iêuc")==false -> xả raw_
+    assert(type(decomposeEngine, "ieeuc") == "ieeuc");  // iêu không nhận phụ âm cuối -> rollback về raw_
+    assert(decomposeEngine.commitText() == "ieeuc");    // base_ rỗng -> commit giữ raw_
     decomposeEngine.reset();
     assert(type(decomposeEngine, "nguyeenx") == "nguyễn");
     assert(decomposeEngine.commitText() == "nguyễn"); // isValidShape("nguyễn")==true -> không xả raw_
@@ -207,7 +227,7 @@ int main() {
     decomposeEngine.reset();
     decomposeEngine.setConfig("enable_auto_decompose", false);
     type(decomposeEngine, "ieeuc");
-    assert(decomposeEngine.commitText() == decomposeEngine.preedit()); // tắt -> giữ "iêuc"
+    assert(decomposeEngine.commitText() == decomposeEngine.preedit()); // tắt -> giữ "ieeuc"
 
     // --- BackSpace: xóa 1 ký tự hiển thị cuối, KHÔNG "undo" từng thao tác gõ dấu ---
     VietnameseInputMethod bsEngine;
@@ -437,20 +457,77 @@ int main() {
         engine.setConfig("enable_spell_check", true);
         engine.setConfig("enable_auto_decompose", true);
 
-        assert(type(engine, "leral") == "lẻal");
+        assert(type(engine, "ler") == "lẻ");
+        assert(engine.commitText() == "lẻ");
+        engine.reset();
+
+        assert(type(engine, "lera") == "lera");
+        assert(engine.commitText() == "lera");
+        engine.reset();
+
+        assert(type(engine, "leral") == "leral");
         assert(engine.commitText() == "leral");
         engine.reset();
 
-        assert(type(engine, "partal") == "pẩtl");
+        assert(type(engine, "par") == "par");
+        assert(engine.commitText() == "par");
+        engine.reset();
+
+        assert(type(engine, "part") == "part");
+        assert(engine.commitText() == "part");
+        engine.reset();
+
+        assert(type(engine, "parta") == "parta");
+        assert(engine.commitText() == "parta");
+        engine.reset();
+
+        assert(type(engine, "partal") == "partal");
         assert(engine.commitText() == "partal");
         engine.reset();
 
-        assert(type(engine, "window") == "ưindow");
+        assert(type(engine, "wi") == "ưi");
+        assert(engine.commitText() == "ưi");
+        engine.reset();
+
+        assert(type(engine, "win") == "win");
+        assert(engine.commitText() == "win");
+        engine.reset();
+
+        assert(type(engine, "wind") == "wind");
+        assert(engine.commitText() == "wind");
+        engine.reset();
+
+        assert(type(engine, "windo") == "windo");
+        assert(engine.commitText() == "windo");
+        engine.reset();
+
+        assert(type(engine, "window") == "window");
         assert(engine.commitText() == "window");
         engine.reset();
 
-        assert(type(engine, "microsoft") == "mỉcosoft");
+        assert(type(engine, "micr") == "micr");
+        assert(engine.commitText() == "micr");
+        engine.reset();
+
+        assert(type(engine, "micro") == "micro");
+        assert(engine.commitText() == "micro");
+        engine.reset();
+
+        assert(type(engine, "micros") == "micros");
+        assert(engine.commitText() == "micros");
+        engine.reset();
+
+        assert(type(engine, "microso") == "microso");
+        assert(engine.commitText() == "microso");
+        engine.reset();
+
+        assert(type(engine, "microsof") == "microsof");
+        assert(engine.commitText() == "microsof");
+        engine.reset();
+
+        assert(type(engine, "microsoft") == "microsoft");
         assert(engine.commitText() == "microsoft");
+        engine.reset();
     }
 
     // --- spellCheck + autoDecompose + BackSpace ---

@@ -267,7 +267,13 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
                     appendPos_.push_back(
                         {rawPos, allMarks_.size()});
                 } else {
-                    literal = key;
+                    base_.clear();
+                    literal_.assign(raw_);
+                    appendPos_.clear();
+                    allMarks_.clear();
+                    lonePending_ = false;
+                    sync();
+                    return result(true);
                 }
                 break;
             case ActionType::Mark: {

@@ -16,6 +16,7 @@ public:
     bool canGrow(const std::string &) const;
     bool hasVowel(const std::string &) const;
     bool canPlaceMark(const std::string &, int) const;
+    std::string getFinalConsonant(const std::string &) const;
 
     std::string stripTone(const std::string &) const;
     std::string stripMark(const std::string &, int) const;

@@ -39,6 +39,14 @@ Action InputSchema::match(const std::string &base, const std::string &key) const
         }
 
         if (phon_.hasVowel(base) && phon_.canGrow(base)) {
+            const std::string finalConsonant =
+                phon_.getFinalConsonant(base);
+            if ((finalConsonant == "c" || finalConsonant == "p" ||
+                 finalConsonant == "t" || finalConsonant == "ch") &&
+                tone != 1 && tone != 5) {
+                return {};
+            }
+
             auto toned = phon_.placeTone(base, tone);
             if (toned != base) {
                 return {tone, ActionType::Tone};
