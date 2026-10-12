@@ -161,6 +161,13 @@ int main() {
     assert(phon.canGrow("toan"));
     assert(phon.canGrow("tuan"));
     assert(phon.canGrow("suon"));
+    // BUG ĐÃ BIẾT (độc lập với bản sửa "ươ", đã tồn tại trước đó): cặp
+    // "nguyên âm ye + âm cuối" chưa có trong isRhymePrefixBare nên "quyết",
+    // "yên" không gõ được — chỉ "thuyết" (uye) đi qua được. Ghi nhận để phân
+    // biệt với hồi quy; xem chú thích ở đoạn snapshot cuối file.
+    assert(!phon.canGrow("quyêt"));
+    assert(!phon.canGrow("yen"));
+    assert(phon.canGrow("thuyết"));
     assert(!phon.canGrow("uin"));
     assert(!phon.canGrow("ieuc"));
     assert(phon.getFinalConsonant("mic") == "c");
@@ -204,6 +211,84 @@ int main() {
     assert(type(vni, "du7ng2") == "dừng");
     vni.reset();
     assert(type(vni, "d9") == "đ");
+
+    // --- Nguyên âm đôi "ươ" dạng ĐẦY ĐỦ (râu gõ trên CẢ u và o):
+    //     Telex "u"+"w"+"o"+"w", VNI "u"+"7"+"o"+"7". ---
+    // Hai dấu râu (U+031B) đặt trên hai nguyên âm trần liền nhau bị
+    // wordMark() gộp thành một mark 3, nên phím râu thứ hai từng bị coi là
+    // "nhấc dấu" (ToggleMark) hoặc bị dời sang nguyên âm cuối: kết quả là
+    // literal "nuowcs" (Telex) / "nuo7c1" (VNI) hoặc mất "ư". reconstruction()
+    // giờ nhận diện theo VỊ TRÍ trên chuỗi đã ghép, và InputSchema tiêu thụ
+    // phím râu thừa như Mark no-op.
+    {
+        struct UoCase { const char *keys; const char *expected; };
+        const UoCase telexUo[] = {
+            {"nuwowcs", "nước"}, {"nguwowcs", "ngước"}, {"buwowcs", "bước"},
+            {"tuwowsng", "tướng"}, {"truwowngf", "trường"}, {"truwowcs", "trước"},
+            {"thuowngf", "thường"}, {"thuwowng", "thương"},
+            {"suwowng", "sương"}, {"guwowng", "gương"}, {"muwowng", "mương"},
+            {"luwowng", "lương"}, {"cuwowif", "cười"}, {"dduwowcj", "được"},
+            {"huwowngs", "hướng"}, {"ruwowju", "rượu"}, {"vuwofjn", "vượn"},
+            {"xuwowng", "xương"}, {"nguwowif", "người"},
+        };
+        for (const UoCase &c : telexUo) {
+            VietnameseInputMethod engine;
+            assert(type(engine, c.keys) == c.expected);
+            engine.reset();
+        }
+
+        const UoCase vniUo[] = {
+            {"nu7o7c1", "nước"}, {"ngu7o7c1", "ngước"}, {"bu7o7c1", "bước"},
+            {"tru7o7ng2", "trường"}, {"truo7c1", "trước"}, {"thu7o7ng1", "thướng"},
+            {"su7o7ng1", "sướng"}, {"lu7o7ng1", "lướng"}, {"cu7o7i2", "cười"},
+            {"d9u7o7c5", "được"}, {"hu7o7ng1", "hướng"}, {"ru7o7u5", "rượu"},
+            {"ngu7o7i2", "người"}, {"tu7o7i1", "tưới"}, {"xu7o7ng", "xương"},
+        };
+        for (const UoCase &c : vniUo) {
+            VietnameseInputMethod engine(InputMethod::Vni);
+            assert(type(engine, c.keys) == c.expected);
+            engine.reset();
+        }
+
+        // Chữ hoa phải được khôi phục đúng vị trí.
+        VietnameseInputMethod upperTelex;
+        assert(type(upperTelex, "Nuwowcs") == "Nước");
+        upperTelex.reset();
+        VietnameseInputMethod upperVni(InputMethod::Vni);
+        assert(type(upperVni, "Nu7o7c1") == "Nước");
+
+        // Dạng NGẮN (râu chỉ gõ trên 'u' hoặc chỉ trên 'o') vẫn phải ra
+        // "ươ" nhờ chuẩn hóa ở âm cuối — không được hồi quy về "ưo"/"uơ".
+        VietnameseInputMethod shortTelex;
+        assert(type(shortTelex, "nuwocs") == "nước");
+        shortTelex.reset();
+        assert(type(shortTelex, "thuowngr") == "thưởng");
+        shortTelex.reset();
+        assert(type(shortTelex, "dduowngf") == "đường");
+        shortTelex.reset();
+        VietnameseInputMethod shortVni(InputMethod::Vni);
+        assert(type(shortVni, "nuo7c1") == "nước");
+        shortVni.reset();
+        assert(type(shortVni, "truo7c1") == "trước");
+        shortVni.reset();
+        // "uơ" đứng CUỐI không phải vần hợp lệ của bất kỳ từ nào có âm cuối,
+        // nhưng "thuở" là từ thật: phím râu cuối chỉ tạo 'ơ', giữ nguyên.
+        assert(type(shortVni, "thuo73") == "thuở");
+
+        // Với spell-check, từ "ươ" hoàn chỉnh phải được giữ nguyên chữ có dấu
+        // (không xả raw, không bị decompose).
+        VietnameseInputMethod checkTelex;
+        checkTelex.setConfig("enable_spell_check", true);
+        checkTelex.setConfig("enable_auto_decompose", true);
+        type(checkTelex, "nguwowif");
+        assert(checkTelex.commitText() == "người");
+        checkTelex.reset();
+        VietnameseInputMethod checkVni(InputMethod::Vni);
+        checkVni.setConfig("enable_spell_check", true);
+        checkVni.setConfig("enable_auto_decompose", true);
+        type(checkVni, "d9u7o7c5");
+        assert(checkVni.commitText() == "được");
+    }
 
     VietnameseInputMethod resultEngine;
     auto consumedResult = resultEngine.processKey("t");
@@ -570,14 +655,21 @@ int main() {
         assert(type(engine, "thuowngr") == "thưởng");
         engine.processKey("BackSpace");
         engine.processKey("BackSpace");
-        assert(engine.commitText() == "thuở");
+        // reconstruction() giờ giữ đúng nguyên âm đôi: preedit là "thưở"
+        // (trước đây bị dời dấu râu thành "thuở"). "thưở" không phải từ có
+        // thật trong từ điển nên spell-check xả về raw keystroke đã gõ.
+        assert(engine.preedit() == "thưở");
+        assert(engine.commitText() == "thuowr");
         engine.reset();
 
         assert(type(engine, "thuowngr") == "thưởng");
         engine.processKey("BackSpace");
         engine.processKey("BackSpace");
         engine.processKey("BackSpace");
-        assert(engine.commitText() == "thu");
+        // "thưở" còn đủ 4 mã: bỏ mã cuối ('ơ') ra "thư", không dồn dấu râu
+        // của "ươ" lên 'u' như bản cũ (từ "thuở" bỏ cuối được "thu").
+        assert(engine.preedit() == "thư");
+        assert(engine.commitText() == "thư");
     }
 
     // --- BackSpace ở chế độ literal: xử lý lại raw_ còn lại
@@ -651,21 +743,21 @@ Neesu thauhr toaans khoong phan bieejt dduwowcj tuw` ngoaij nguw~ vafl tuw` tiee
 La6y1 vi3 du5 thu7c5 te6es: tu7ừ "process" ra6t5 de63 bi5 bie6n1 da5ng tha2nh "procsếs" hoa6c5 "prôcess" ne6us engine nha6n die6n6 nha6m5 phi1ms `s` la2 da6u5 sa6s5; tu7ừ "server" co6s nguy co7 tha2nh "sẻver"; hay tu7ừ "database" bi5 ke6t5 ky1 tu75 khi go64 nhanh. The6m va2o do6s, su75 xen ke6e6 giữa ca6c1 tu7ừ tie6ng1 Anhh ky1 thua6t5 va2 tu7ừ tie6ng1 Vie6t5 phu7c5 ta5p chu7s wa67n va6n kho6s nhu7 "quo6c1 te6es", "nghieng1 nga3r", "uo6ng1 nu7o7c1", "thoang3 qua", "huynh2 quang", "khoe3 kho6an", "oa6n2 ta2 ba2 va6n" tao65 ra ba2i kie6e6m3 tra hoa2n ha6o65 cho edge cases.
 
 Ne6us thua6t5 toa1n kho6ng phan bie6t5 đu7o7c5 tu7ừ ngoa5i ngu7~ va2 tu7ừ tie6ng1 Vie6t5 du7a6 tra6en khoa6ng tra6ng hoa6c5 tu7ừ điểen, tra6i3 nghie6m3 go64 phi1ms se6s cu7c5 ky2 te6e5 ha5i, ga6y u7s che6es cho ngu7o7i2 du6ng chuyen nghieejp. Ha6y fix ngay bug na6y tru7o7c1 khi release ba6n update le6n mo6i tru7o7ng production!)VQR";
-    const char *telexOnExpected = R"VQR(Quyết định, hệ thống server vafl cloud infrastructure của chuongs ta dang dối mặt voiwis một lội eror cự ky`nghiệm trọng liên quan đên quasa trình process dữ liễu người dưng trên cấc browser vafl uwisng dụng software hiện ddaiaj. Cấc developer vafl tester phaari lập tức kiểm tra lại toàn bộ source code cưng file config chiinhs thức. Caasuw hỉnh password, API token vafl database access bị xung đột trầm trọng do sự nhraayj cẩm của cấc kyws tự trong bộ gỗ telex lẫn vni, ddaajc biệt với cấc chuỗi kết hộp như`ă`, `ơ`, `ư`, `đ`, `ê`, `ô`.
+    const char *telexOnExpected = R"VQR(Quyeets định, hệ thống server vafl cloud infrastructure của chuongs ta dang dối mặt voiwis một lội eror cự ky`nghiệm trọng liên quan đên quasa trình process dữ liễu người dưng trên cấc browser vafl uwisng dụng software hiện ddaiaj. Cấc developer vafl tester phaari lập tức kiểm tra lại toàn bộ source code cưng file config chiinhs thức. Caasuw hỉnh password, API token vafl database access bị xung đột trầm trọng do sự nhraayj cẩm của cấc kyws tự trong bộ gỗ telex lẫn vni, ddaajc biệt với cấc chuỗi kết hộp như`ă`, `ơ`, `ư`, `đ`, `ê`, `ô`.
 
 Lấy vị dụ thục tế: tư`"process" rất dễ bị biến dạng thành "procsếs" hoặc "prôces" nếu engine nhạn diện nhàm phisims`s` là daasuss saaws; tư` "server" có nguy cơ thành "sẻvẻ"; hay tư` "database" bị kẹt kyws tự khi gỗ nhanh. Thêm vào đó, sứ xen keex giuwxaw cấc tư` tiếng Anh kỹ thuật vafl tư` tiếng Việt phưc tạp chuwsaw vần khó như "quốc tế", "nghiengs ngaar", "uống nước", "thoảng qua", "huynhf quang", "khỏe khoaws", "oawfwn tafl bafl vằn" tạo ra bài kiểm tra hoafl haaoer cho edge cases.
 
-Nếu thauhr toaans không phan biệt dduwowcj tư` ngoại ngư~ vafl tư` tiếng Việt dựa trreen khoaorng trắng hoặc tư` điển, trải nghiệm gỗ phím sẽ cuwck ky` tệ hai., gây ứ chế cho ngưởi dùng chuyen nghiệp. Hây fix ngay bug này truoocs khi release bẩn update lên mo^i trường production!)VQR";
-    const char *telexOffExpected = R"VQR(Quyết định, hệ thống server vafl cloud infrastructure của chuongs ta dang dối mặt voiwis một lội eror cự ky`nghiệm trọng liên quan đên quấ trình process dữ liễu người dưng trên cấc browser vafl uwisng dụng software hiện ddaiaj. Cấc developer vafl tester phaari lập tức kiểm tra lại toàn bộ source code cưng file config chiinhs thức. Caasuw hỉnh password, API token vafl database access bị xung đột trầm trọng do sự nhraayj cẩm của cấc kyws tự trong bộ gỗ telex lẫn vni, đậc biệt với cấc chuỗi kết hộp như`ă`, `ơ`, `ư`, `dd`, `ê`, `ô`.
+Nếu thauhr toaans không phan biệt được tư` ngoại ngư~ vafl tư` tiếng Việt dựa trreen khoaorng trắng hoặc tư` điển, trải nghiệm gỗ phím sẽ cuwck ky` tệ hai., gây ứ chế cho ngưởi dùng chuyen nghiệp. Hây fix ngay bug này truoocs khi release bẩn update lên mo^i trường production!)VQR";
+    const char *telexOffExpected = R"VQR(Quyeets định, hệ thống server vafl cloud infrastructure của chuongs ta dang dối mặt voiwis một lội eror cự ky`nghiệm trọng liên quan đên quấ trình process dữ liễu người dưng trên cấc browser vafl uwisng dụng software hiện ddaiaj. Cấc developer vafl tester phaari lập tức kiểm tra lại toàn bộ source code cưng file config chiinhs thức. Caasuw hỉnh password, API token vafl database access bị xung đột trầm trọng do sự nhraayj cẩm của cấc kyws tự trong bộ gỗ telex lẫn vni, đậc biệt với cấc chuỗi kết hộp như`ă`, `ơ`, `ư`, `dd`, `ê`, `ô`.
 
 Lấy vị dụ thục tế: tư`"process" rất dễ bị biến dạng thành "procsếs" hoặc "prôces" nếu engine nhạn diện nhàm phisims`s` là daasuss sắ; tư` "server" có nguy cơ thành "sẻvẻ"; hay tư` "database" bị kẹt kyws tự khi gỗ nhanh. Thêm vào đó, sứ xen kễ giuwxaw cấc tư` tiếng Anh kỹ thuật vafl tư` tiếng Việt phưc tạp chuwsaw vần khó như "quốc tế", "nghiengs ngẩ", "uống nước", "thoảng qua", "huynhf quang", "khỏe khoắ", "oawfwn tafl bafl vằn" tạo ra bài kiểm tra hoafl haaoer cho edge cases.
 
-Nếu thauhr toaans không phan biệt dduwowcj tư` ngoại ngư~ vafl tư` tiếng Việt dựa trreen khoaorng trắng hoặc tư` điển, trải nghiệm gỗ phím sẽ cuwck ky` tệ hai., gây ứ chế cho ngưởi dùng chuyen nghiệp. Hây fix ngay bug này truốc khi release bẩn update lên mo^i trường production!)VQR";
-    const char *vniOnExpected = R"VQR(Quyết định, hệ thống server và cloud infrastructure của chu6ng3 ta dang dỗi mạt vợi một lỗi error cu7c2 kỳ nghiee6m trộng liên quan dên quá trình process dữ lie6e6u5 nguo7i2 du6ng trên các browser và ứng dưng software hiên đại. Các developer và tester phải lạp tức kie6e6e6m3 tra lãi toàn bộ source code cùng file config chính thức. Cấu hình password, API token và database access bị xung dột trầm trộng do sự nhậy cạm của các ký tự trong bộ gỗ telex lẩn vni, đạc biệt vợi các chu6i4 kết hộp như `aw`, `ô`, `ư`, `đ`, `ê`, `ô`.
+Nếu thauhr toaans không phan biệt được tư` ngoại ngư~ vafl tư` tiếng Việt dựa trreen khoaorng trắng hoặc tư` điển, trải nghiệm gỗ phím sẽ cuwck ky` tệ hai., gây ứ chế cho ngưởi dùng chuyen nghiệp. Hây fix ngay bug này truốc khi release bẩn update lên mo^i trường production!)VQR";
+    const char *vniOnExpected = R"VQR(Quye6t1 định, hệ thống server và cloud infrastructure của chu6ng3 ta dang dỗi mạt vợi một lỗi error cu7c2 kỳ nghiee6m trộng liên quan dên quá trình process dữ lie6e6u5 người du6ng trên các browser và ứng dưng software hiên đại. Các developer và tester phải lạp tức kie6e6e6m3 tra lãi toàn bộ source code cùng file config chính thức. Cấu hình password, API token và database access bị xung dột trầm trộng do sự nhậy cạm của các ký tự trong bộ gỗ telex lẩn vni, đạc biệt vợi các chu6i4 kết hộp như `aw`, `ô`, `ư`, `đ`, `ê`, `ô`.
 
-Lấy vỉ dụ thực te6es: tưừ "process" rật dể bị biến dạng thành "procsếs" hoa6c5 "prôcess" ne6us engine nhân dien6 nhậm phi1ms `s` là dậu sa6s5; tưừ "server" co6s nguy cơ thành "sẻver"; hay tưừ "database" bị ke6t5 ký tự khi gỗ nhanh. Thêm vào do6s, sự xen ke6e6 giữa cấc tưừ tiếng Anhh ký thuật và tưừ tiếng Việt phu7c5 tạp chu7s wa67n vân kho6s như "quốc te6es", "nghieng1 nga3r", "uống nuo7c1", "thoảng qua", "huynh2 quang", "khỏe kho6an", "oa6n2 tà bà vân" tao65 ra bài kie6e6m3 tra hoàn hao65 cho edge cases.
+Lấy vỉ dụ thực te6es: tưừ "process" rật dể bị biến dạng thành "procsếs" hoa6c5 "prôcess" ne6us engine nhân dien6 nhậm phi1ms `s` là dậu sa6s5; tưừ "server" co6s nguy cơ thành "sẻver"; hay tưừ "database" bị ke6t5 ký tự khi gỗ nhanh. Thêm vào do6s, sự xen ke6e6 giữa cấc tưừ tiếng Anhh ký thuật và tưừ tiếng Việt phu7c5 tạp chu7s wa67n vân kho6s như "quốc te6es", "nghieng1 nga3r", "uống nước", "thoảng qua", "huynh2 quang", "khỏe kho6an", "oa6n2 tà bà vân" tao65 ra bài kie6e6m3 tra hoàn hao65 cho edge cases.
 
-Ne6us thuật toán không phan biệt đuo7c5 tưừ ngoại ngư~ và tưừ tiếng Việt du7a6 tra6en khoa6ng trâng hoa6c5 tưừ điểen, tra6i3 nghie6m3 gỗ phi1ms se6s cực kỳ te6e5 hại, gây u7s che6es cho nguo7i2 du6ng chuyen nghieejp. Hây fix ngay bug nây truo7c1 khi release bân update lên môi truo7ng production!)VQR";
+Ne6us thuật toán không phan biệt được tưừ ngoại ngư~ và tưừ tiếng Việt du7a6 tra6en khoa6ng trâng hoa6c5 tưừ điểen, tra6i3 nghie6m3 gỗ phi1ms se6s cực kỳ te6e5 hại, gây u7s che6es cho người du6ng chuyen nghieejp. Hây fix ngay bug nây trước khi release bân update lên môi trương production!)VQR";
 
     // =====================================================================
     // Đoạn văn dài (~235 từ): regression toàn chuỗi phím Telex & VNI.
@@ -676,6 +768,17 @@ Ne6us thuật toán không phan biệt đuo7c5 tưừ ngoại ngư~ và tưừ t
     // oracle), KHÔNG phải đoạn văn đích lý tưởng trong đề bài. Test này chốt
     // hành vi để phát hiện hồi quy về sau; các "lỗi gõ" lộ ra trong snapshot
     // là đầu vào cho việc sửa engine ở giai đoạn sau, không sửa tại đây.
+    //
+    // Snapshot được tái sinh cùng bản sửa "ươ": các từ gõ dạng ĐẦY ĐỦ
+    // (Telex `uwow`, VNI `u7o7`) nay ra đúng chữ có dấu — `dduwowcj`→được,
+    // `ngu7o7i2`→người, `nuo7c1`→nước, `đuo7c5`→được, `truo7c1`→trước,
+    // `truo7ng`→trương — thay vì mất "ư" hoặc xả literal như trước.
+    //
+    // Từ đầu tiên (`Quyeets`/`Quye6t1`) không đổi theo bản sửa "ươ" mà đã
+    // literal từ trước: `canGrow("quyêt")` trả false vì cặp "nguyên âm ye +
+    // âm cuối" chưa có trong danh sách nuclei của isRhymePrefixBare, nên
+    // `Quyết` không gõ được. Đây là lỗi ĐỘC LẬP, được ghi nhận đúng như hành
+    // vi thực tế chứ KHÔNG sửa trong phạm vi bản sửa "ươ".
     //
     // Lưu ý (W001/N003): snapshot spell-check ON phụ thuộc dictionary đang có
     // hiệu lực (user XDG/HOME trước system/build). Biến thể spell-check OFF

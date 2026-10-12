@@ -20,6 +20,18 @@ std::string lowerKey(const std::string &key) {
     return lowered;
 }
 
+// Chuỗi đã có đủ cả "ư" lẫn "ơ" liền kề, tức nguyên âm đôi "ươ": cả hai
+// dấu râu (U+031B) đều đã được đặt.
+bool hasDualHorn(const std::string &word) {
+    const auto chars = unicode::fromUtf8(unicode::lower(word));
+    for (size_t i = 0; i + 1 < chars.size(); ++i) {
+        if (chars[i] == U'ư' && chars[i + 1] == U'ơ') {
+            return true;
+        }
+    }
+    return false;
+}
+
 } // namespace
 
 Action InputSchema::match(const std::string &base, const std::string &key) const {
@@ -102,6 +114,13 @@ Action InputSchema::match(const std::string &base, const std::string &key) const
                 bool mark_exists = (std::find(baseMarks.begin(), baseMarks.end(), p->second) != baseMarks.end());
 
                 if (mark_exists) {
+                    if (p->second == 3 && hasDualHorn(bare)) {
+                        // Chuỗi đã có đủ "ư" lẫn "ơ" liền kề ("ươ"): phím râu
+                        // 'w'/'7' khớp chính là phím tạo 'ơ' của nguyên âm
+                        // thứ hai, gõ lại chỉ là thừa. Tiêu thụ như Mark no-op
+                        // (placeMark trả nguyên chuỗi), KHÔNG nhấc dấu.
+                        return {p->second, ActionType::Mark};
+                    }
                     return {p->second, ActionType::ToggleMark};
                 }
 

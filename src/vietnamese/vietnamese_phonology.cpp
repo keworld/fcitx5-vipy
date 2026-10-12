@@ -211,7 +211,8 @@ bool isRhymePrefixBare(std::u32string_view s) {
         const bool nucleusOk = isVowelBare(vowel)
             ? (vowel.size() == 1 || vowel == U"ie" ||
                vowel == U"uo" || vowel == U"oa" ||
-               vowel == U"ua" || vowel == U"uye")
+               vowel == U"ua" || vowel == U"uye" ||
+               vowel == U"ye")
             : isNucleusPrefixBare(vowel);
         if (nucleusOk &&
             std::any_of(finals.begin(), finals.end(),
@@ -531,6 +532,17 @@ std::string VietnamesePhonology::transformMark(const std::string &s, int mark) c
     if (mark < 1 || mark > 4) return s;
     if (mark == 4) return s.rfind("d", 0) == 0 ? "đ" + s.substr(1) : s;
 
+    if (mark == 3) {
+        // Chuỗi đã có đủ cả "ư" lẫn "ơ" liền kề ("ươ"): phím râu ở 'w'/'7' gõ
+        // lại chỉ là phím 'ơ' trùng dấu, không được nhấc dấu (idempotent).
+        auto cs = fromUtf8(unicode::lower(s));
+        for (size_t i = 0; i + 1 < cs.size(); ++i) {
+            if (cs[i] == U'ư' && cs[i + 1] == U'ơ') {
+                return s;
+            }
+        }
+    }
+
     int tone = wordTone(s);
     auto chars = bareVowel32(fromUtf8(unicode::lower(s)));
 
@@ -570,13 +582,52 @@ std::string VietnamesePhonology::placeMark(const std::string &s, int mark) const
 }
 
 std::string VietnamesePhonology::reconstruction(const std::string &s) const {
-    auto out = bare(s);
-    for (int m : wordMark(s)) {
-        if (m) {
-            out = placeMark(out, m);
+    // Tái nhận diện dấu theo VỊ TRÍ của từng nguyên âm trong chuỗi đã ghép
+    // (không dùng bare + set dấu), để phân biệt được hai cách đặt dấu mũ trên
+    // cặp "uo": "nưo" (dấu mũ ở u) phải thành "nươ", còn "nuơ" (dấu mũ ở o)
+    // là "uơ". Cách cũ dựa vào chuỗi bare nên gộp nhầm hai trường hợp thành
+    // cùng một heuristic (chỉ đặt dấu ở nguyên âm cuối của "uo").
+    auto clean = fromUtf8(unicode::lower(stripTone(s)));
+    auto out = bare32(clean);
+    const size_t n = std::min(clean.size(), out.size());
+    for (size_t i = 0; i < n; ++i) {
+        const char32_t c = clean[i];
+        if (c == U'ư') {
+            // Dấu mũ râu ở 'u' mà theo sau là 'o' nghĩa là nguyên âm đôi "ươ":
+            // đặt thêm dấu mũ râu lên 'o' (không có vần "ưo" hợp lệ).
+            out[i] = U'ư';
+            if (i + 1 < n && clean[i + 1] == U'o') {
+                out[i + 1] = U'ơ';
+            }
+        } else if (c == U'ơ') {
+            if (i > 0 && clean[i - 1] == U'ư') {
+                // "ươ" đã đủ cả hai dấu: giữ nguyên.
+                out[i - 1] = U'ư';
+                out[i] = U'ơ';
+            } else if (i + 1 < n && i > 0 && clean[i - 1] == U'u') {
+                // "uơ" + âm cuối ("nuơc") không phải vần hợp lệ: chuẩn hóa
+                // về "ươ" ("nươc"). "uơ" đứng cuối ("thuơ") giữ nguyên.
+                out[i - 1] = U'ư';
+                out[i] = U'ơ';
+            } else {
+                out[i] = U'ơ';
+            }
+        } else if (c == U'ă') {
+            out[i] = U'ă';
+        } else if (c == U'â') {
+            out[i] = U'â';
+        } else if (c == U'ê') {
+            out[i] = U'ê';
+        } else if (c == U'ô') {
+            out[i] = U'ô';
+        } else if (c == U'đ') {
+            out[i] = U'đ';
         }
     }
-    return placeTone(out, wordTone(s));
+    // `out` là chuỗi đã ghép lại dấu mũ/râu nhưng CHƯA có thanh: đưa thẳng
+    // vào transformTone() (validToneIndex cần nhìn thấy ư/ơ để đặt thanh đúng
+    // nguyên âm), rồi khôi phục hoa/thường từ chuỗi gốc một lượt duy nhất.
+    return restoreCase(s, transformTone(toUtf8(out), wordTone(s)));
 }
 
 bool VietnamesePhonology::hasVowel(const std::string &s) const {
