@@ -262,6 +262,8 @@ int main() {
         VietnameseInputMethod shortTelex;
         assert(type(shortTelex, "nuwocs") == "nước");
         shortTelex.reset();
+        assert(type(shortTelex, "huynhf") == "huỳnh");
+        shortTelex.reset();
         assert(type(shortTelex, "thuowngr") == "thưởng");
         shortTelex.reset();
         assert(type(shortTelex, "dduowngf") == "đường");
