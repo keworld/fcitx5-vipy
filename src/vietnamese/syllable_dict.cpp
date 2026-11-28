@@ -1,50 +1,14 @@
 #include "syllable_dict.hpp"
 #include "data_paths.hpp"
+#include "tone_tables.hpp"
 #include "unicode.hpp"
 
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <unordered_map>
 #include <vector>
 
 namespace vipy::vietnamese {
-
-namespace {
-
-std::string stripTone(const std::string &s) {
-    static const std::unordered_map<char32_t, char32_t> map = {
-        // A
-        {U'á', U'a'}, {U'à', U'a'}, {U'ả', U'a'}, {U'ã', U'a'}, {U'ạ', U'a'},
-        {U'ắ', U'ă'}, {U'ằ', U'ă'}, {U'ẳ', U'ă'}, {U'ẵ', U'ă'}, {U'ặ', U'ă'},
-        {U'ấ', U'â'}, {U'ầ', U'â'}, {U'ẩ', U'â'}, {U'ẫ', U'â'}, {U'ậ', U'â'},
-        // E
-        {U'é', U'e'}, {U'è', U'e'}, {U'ẻ', U'e'}, {U'ẽ', U'e'}, {U'ẹ', U'e'},
-        {U'ế', U'ê'}, {U'ề', U'ê'}, {U'ể', U'ê'}, {U'ễ', U'ê'}, {U'ệ', U'ê'},
-        // I
-        {U'í', U'i'}, {U'ì', U'i'}, {U'ỉ', U'i'}, {U'ĩ', U'i'}, {U'ị', U'i'},
-        // O
-        {U'ó', U'o'}, {U'ò', U'o'}, {U'ỏ', U'o'}, {U'õ', U'o'}, {U'ọ', U'o'},
-        {U'ố', U'ô'}, {U'ồ', U'ô'}, {U'ổ', U'ô'}, {U'ỗ', U'ô'}, {U'ộ', U'ô'},
-        {U'ớ', U'ơ'}, {U'ờ', U'ơ'}, {U'ở', U'ơ'}, {U'ỡ', U'ơ'}, {U'ợ', U'ơ'},
-        // U
-        {U'ú', U'u'}, {U'ù', U'u'}, {U'ủ', U'u'}, {U'ũ', U'u'}, {U'ụ', U'u'},
-        {U'ứ', U'ư'}, {U'ừ', U'ư'}, {U'ử', U'ư'}, {U'ữ', U'ư'}, {U'ự', U'ư'},
-        // Y
-        {U'ý', U'y'}, {U'ỳ', U'y'}, {U'ỷ', U'y'}, {U'ỹ', U'y'}, {U'ỵ', U'y'}
-    };
-
-    auto x = unicode::fromUtf8(s);
-    for (auto &c : x) {
-        if (auto it = map.find(c); it != map.end()) {
-            c = it->second;
-        }
-    }
-
-    return unicode::toUtf8(x);
-}
-
-} // namespace anonymous
 
 SyllableDict &SyllableDict::instance(std::string_view userConfigDir) {
     static SyllableDict d(userConfigDir);
@@ -127,7 +91,7 @@ void SyllableDict::load(std::string_view userConfigDir) {
     }
 
     for (const auto &w : words_) {
-        toneStrippedWords_.insert(stripTone(w));
+        toneStrippedWords_.insert(tone_tables::stripToneNfc(w));
     }
 }
 
@@ -152,7 +116,7 @@ bool SyllableDict::isValidWord(const std::string &s) const {
         return false;
     }
 
-    return toneStrippedWords_.count(stripTone(w));
+    return toneStrippedWords_.count(tone_tables::stripToneNfc(w));
 }
 
 } // namespace vipy::vietnamese

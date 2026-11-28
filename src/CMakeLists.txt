@@ -7,6 +7,7 @@ add_library(vipy MODULE
         vietnamese/config_keys.hpp
         vietnamese/data_paths.hpp
         vietnamese/key_tokens.hpp
+        vietnamese/tone_tables.hpp
         vietnamese/vietnamese_phonology.hpp
         vietnamese/input_schema.hpp
         vietnamese/syllable_dict.hpp

@@ -1,4 +1,5 @@
 #include "vietnamese_phonology.hpp"
+#include "tone_tables.hpp"
 #include "unicode.hpp"
 
 #include <algorithm>
@@ -146,9 +147,8 @@ const std::set<char32_t> plain = {
     U'a', U'e', U'i', U'o', U'u', U'y'
 };
 
-const std::array<char32_t, 5> tones = {
-    U'\u0301', U'\u0300', U'\u0309', U'\u0303', U'\u0323'
-};
+// F-01: single source of truth for NFD combining tone marks.
+constexpr const auto &tones = tone_tables::nfdCombining;
 
 const std::array<char32_t, 3> markCombining = {
     U'\u0306', U'\u0302', U'\u031b'
