@@ -101,19 +101,12 @@ bool SyllableDict::isValidWord(const std::string &s) const {
         return true;
     }
 
-    auto x = unicode::fromUtf8(w);
-    bool tone = false;
-    std::string tone_chars = "áàảãạắằẳẵặấầẩẫậéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ";
-
-    for (auto c : x) {
-        if (tone_chars.find(unicode::toUtf8({c})) != std::string::npos) {
-            tone = true;
-            break;
+    // F-10: NFC code points are checked directly against the shared tone set;
+    // no per-call string building and no toUtf8() temporary per code point.
+    for (char32_t cp : unicode::fromUtf8(w)) {
+        if (tone_tables::isNfcTone(cp)) {
+            return false;
         }
-    }
-
-    if (tone) {
-        return false;
     }
 
     return toneStrippedWords_.count(tone_tables::stripToneNfc(w));
