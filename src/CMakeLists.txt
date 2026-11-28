@@ -1,7 +1,6 @@
 add_library(vipy MODULE
         # Headers (Khai báo để CLion nhận diện project target)
         input_method.hpp
-        utf8/utf8_helper.hpp
         engine/vipy_config.hpp
         fcitx5/vipy-icon-resolver.hpp
         vietnamese/unicode.hpp
