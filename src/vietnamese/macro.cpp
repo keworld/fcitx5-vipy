@@ -1,4 +1,5 @@
 #include "macro.hpp"
+#include "data_paths.hpp"
 #include "unicode.hpp"
 
 #include <cstdlib>
@@ -47,12 +48,13 @@ std::string resolve(std::string path) {
     std::vector<std::filesystem::path> c = {
         p,
         std::filesystem::path(VIPY_DATA_DIR) / p,
-        std::filesystem::path("data") / p,
-        std::filesystem::path("data") / "dict" / p
+        std::filesystem::path(VIPY_SOURCE_DATA_DIR) / p,
+        std::filesystem::path(VIPY_SOURCE_DICT_DIR) / p
     };
 
     if (const char *home = std::getenv("HOME")) {
-        c.emplace_back(std::filesystem::path(home) / ".config/fcitx5-vipy/data" / p.filename());
+        c.emplace_back(std::filesystem::path(home) / ".config" /
+                       std::string(data_paths::appDataSubdir) / p.filename());
     }
 
     for (const auto &x : c) {

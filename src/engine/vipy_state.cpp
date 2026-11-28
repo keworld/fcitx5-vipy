@@ -1,8 +1,10 @@
 #include "vipy_state.hpp"
 #include "../vietnamese/config_keys.hpp"
+#include "../vietnamese/data_paths.hpp"
 #include "../vietnamese/key_tokens.hpp"
 
 #include <fcitx/event.h>
+#include <fcitx-utils/standardpaths.h>
 #include <fcitx/inputcontext.h>
 #include <fcitx/inputpanel.h>
 #include <fcitx-utils/log.h>
@@ -75,21 +77,24 @@ std::string keyToken(fcitx::KeySym sym) {
 
 } // namespace
 
-std::string macroFilePath() {
-    const char *xdg = std::getenv("XDG_CONFIG_HOME");
-    const char *home = std::getenv("HOME");
-    std::filesystem::path config =
-        (xdg && *xdg) ? std::filesystem::path(xdg)
-                      : (home && *home ? std::filesystem::path(home) / ".config"
-                                       : std::filesystem::path{});
-    auto user = config / "fcitx5-vipy" / "data" / "vietnamese.macro";
+std::string userConfigDir() {
+    return fcitx::StandardPaths::global()
+        .userDirectory(fcitx::StandardPathsType::Config)
+        .string();
+}
+
+std::string macroFilePath(const std::string &configDir) {
+    auto user = std::filesystem::path(configDir) /
+                std::string(vietnamese::data_paths::appDataSubdir) /
+                std::string(vietnamese::data_paths::macroFileName);
     return std::filesystem::is_regular_file(user)
                ? user.string()
-               : std::string(VIPY_DATA_DIR) + "/vietnamese.macro";
+               : std::string(VIPY_DATA_DIR) + "/" +
+                     std::string(vietnamese::data_paths::macroFileName);
 }
 
 VipyState::VipyState(VipyConfig *config, fcitx::InputContext *ic)
-    : engine_(*config->inputMethod), config_(*config), ic_(ic) {
+    : engine_(*config->inputMethod, userConfigDir()), config_(*config), ic_(ic) {
     static std::once_flag dictionaryWarning;
     std::call_once(dictionaryWarning, [] {
         if (!vietnamese::SyllableDict::instance().available()) {
@@ -110,7 +115,7 @@ void VipyState::syncConfig() {
                       *config_.enableMacro);
     engine_.setConfig(std::string(vietnamese::config_keys::enableAutoDecompose),
                       *config_.enableAutoDecompose);
-    engine_.setMacroFile(macroFilePath());
+    engine_.setMacroFile(macroFilePath(userConfigDir()));
 }
 
     void VipyState::keyEvent(fcitx::KeyEvent &event) {

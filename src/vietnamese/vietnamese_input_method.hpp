@@ -7,6 +7,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -14,7 +15,8 @@ namespace vipy::vietnamese {
 class VietnameseInputMethod {
 public:
     struct ProcessResult { bool consumed=false; std::string commit; };
-    explicit VietnameseInputMethod(InputMethod method = InputMethod::Telex);
+    explicit VietnameseInputMethod(InputMethod method = InputMethod::Telex,
+                                   std::string_view userConfigDir = {});
     void setInputMethod(InputMethod);
     void setConfig(const std::string &, bool);
     void setMacroFile(const std::string &);

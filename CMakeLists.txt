@@ -46,7 +46,9 @@ if(BUILD_TESTING)
             src/vietnamese/vietnamese_input_method.cpp)
     target_include_directories(vipy-vietnamese-regression PRIVATE src)
     target_compile_definitions(vipy-vietnamese-regression PRIVATE
-            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
     target_link_libraries(vipy-vietnamese-regression PRIVATE ICU::uc ICU::i18n)
     add_test(NAME vipy-vietnamese-regression COMMAND vipy-vietnamese-regression)
 
@@ -55,7 +57,9 @@ if(BUILD_TESTING)
             src/vietnamese/syllable_dict.cpp)
     target_include_directories(vipy-dictionary-path-regression PRIVATE src)
     target_compile_definitions(vipy-dictionary-path-regression PRIVATE
-            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data/dict")
+            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data/dict"
+            VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
     target_link_libraries(vipy-dictionary-path-regression PRIVATE ICU::uc ICU::i18n)
     add_test(NAME vipy-dictionary-xdg-path
             COMMAND vipy-dictionary-path-regression xdg)
@@ -75,6 +79,8 @@ if(VIPY_BUILD_BENCHMARKS)
             src/vietnamese/vietnamese_input_method.cpp)
     target_include_directories(vipy-vietnamese-benchmark PRIVATE src)
     target_compile_definitions(vipy-vietnamese-benchmark PRIVATE
-            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data")
+            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
     target_link_libraries(vipy-vietnamese-benchmark PRIVATE ICU::uc ICU::i18n)
 endif()

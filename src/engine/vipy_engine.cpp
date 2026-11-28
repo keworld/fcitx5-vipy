@@ -7,7 +7,13 @@
 #include <fcitx-config/iniparser.h>
 #include <fcitx-utils/log.h>
 
+#include <filesystem>
+
 namespace vipy::fcitx_wrapper {
+
+namespace {
+constexpr const char *kConfigFile = "addon/vipy.conf";
+} // namespace
 
 VietnameseInputMethodEngine::VietnameseInputMethodEngine(fcitx::Instance *instance)
     : instance_(instance),
@@ -88,7 +94,7 @@ void VietnameseInputMethodEngine::setConfig(const fcitx::RawConfig &config) {
 }
 
 void VietnameseInputMethodEngine::reloadConfig() {
-    readAsIni(config_, fcitx::StandardPathsType::Config, "addon/vipy.conf");
+    readAsIni(config_, fcitx::StandardPathsType::Config, kConfigFile);
     if (initialized_) {
         resetAllStates();
         updateActions();
@@ -116,7 +122,7 @@ void VietnameseInputMethodEngine::updateActions() {
 
 void VietnameseInputMethodEngine::saveConfig() {
     if (!safeSaveAsIni(config_, fcitx::StandardPathsType::Config,
-                      "addon/vipy.conf")) {
+                      kConfigFile)) {
         FCITX_ERROR() << "Failed to save Vipy configuration";
     }
 }
@@ -128,11 +134,12 @@ std::string VietnameseInputMethodEngine::subMode(const fcitx::InputMethodEntry &
 
 std::string VietnameseInputMethodEngine::subModeIconImpl(
     const fcitx::InputMethodEntry &, fcitx::InputContext &) {
+    static const std::filesystem::path iconRoot(VIPY_ICON_ROOT);
     static const IconSearchPaths paths{
-        {"/usr/share/icons/hicolor/22x22/status",
-         "/usr/share/icons/hicolor/24x24/status",
-         "/usr/share/icons/hicolor/scalable/status",
-         "/usr/share/icons/hicolor/scalable/apps"},
+        {(iconRoot / "22x22/status").string(),
+         (iconRoot / "24x24/status").string(),
+         (iconRoot / "scalable/status").string(),
+         (iconRoot / "scalable/apps").string()},
         FCITX_VIPY_ICON_DIR};
     return resolveIconPath({"fcitx-vipy"}, paths);
 }
@@ -176,7 +183,7 @@ void VietnameseInputMethodEngine::switchMode(InputMethod mode,
     config_.inputMethod.setValue(mode);
     resetAllStates();
     safeSaveAsIni(config_, fcitx::StandardPathsType::Config,
-                  "addon/vipy.conf");
+                  kConfigFile);
     updateActions();
 }
 

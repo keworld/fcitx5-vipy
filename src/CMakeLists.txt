@@ -5,6 +5,7 @@ add_library(vipy MODULE
         fcitx5/vipy-icon-resolver.hpp
         vietnamese/unicode.hpp
         vietnamese/config_keys.hpp
+        vietnamese/data_paths.hpp
         vietnamese/key_tokens.hpp
         vietnamese/vietnamese_phonology.hpp
         vietnamese/input_schema.hpp
@@ -31,7 +32,10 @@ target_include_directories(vipy PRIVATE
 )
 target_compile_definitions(vipy PRIVATE
         FCITX_VIPY_ICON_DIR="${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor/scalable/apps"
+        VIPY_ICON_ROOT="${CMAKE_INSTALL_FULL_DATADIR}/icons/hicolor"
         VIPY_DATA_DIR="${CMAKE_INSTALL_FULL_DATADIR}/fcitx5-vipy/data"
+        VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+        VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict"
 )
 
 # Link thư viện Fcitx5

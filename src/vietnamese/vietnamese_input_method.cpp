@@ -49,8 +49,9 @@ std::string VietnameseInputMethod::reconstructCached(const std::string &word) co
 }
 
 
-VietnameseInputMethod::VietnameseInputMethod(InputMethod method)
-    : dict_(SyllableDict::instance()) {
+VietnameseInputMethod::VietnameseInputMethod(InputMethod method,
+                                             std::string_view userConfigDir)
+    : dict_(SyllableDict::instance(userConfigDir)) {
     setInputMethod(method);
     reset();
 }
