@@ -23,26 +23,24 @@ VietnameseInputMethodEngine::VietnameseInputMethodEngine(fcitx::Instance *instan
       loneWAction_("Lone w", [this] { return *config_.enableLoneW; },
                    [this] {
                        config_.enableLoneW.setValue(!*config_.enableLoneW);
-                       setFeatureConfig("enable_lone_w", *config_.enableLoneW);
+                       applyConfig();
                    }),
       spellCheckAction_("Spell check", [this] { return *config_.enableSpellCheck; },
                         [this] {
                             config_.enableSpellCheck.setValue(
                                 !*config_.enableSpellCheck);
-                            setFeatureConfig("enable_spell_check",
-                                             *config_.enableSpellCheck);
+                            applyConfig();
                         }),
       macroAction_("Macros", [this] { return *config_.enableMacro; }, [this] {
           config_.enableMacro.setValue(!*config_.enableMacro);
-          setFeatureConfig("enable_macro", *config_.enableMacro);
+          applyConfig();
       }),
       autoDecomposeAction_(
           "Automatic decomposition",
           [this] { return *config_.enableAutoDecompose; }, [this] {
               config_.enableAutoDecompose.setValue(
                   !*config_.enableAutoDecompose);
-              setFeatureConfig("enable_auto_decompose",
-                               *config_.enableAutoDecompose);
+              applyConfig();
           }) {
     reloadConfig();
     registerProperties();
@@ -97,7 +95,7 @@ void VietnameseInputMethodEngine::reloadConfig() {
     }
 }
 
-void VietnameseInputMethodEngine::setFeatureConfig(const char *key, bool value) {
+void VietnameseInputMethodEngine::applyConfig() {
     resetAllStates();
     saveConfig();
     updateActions();

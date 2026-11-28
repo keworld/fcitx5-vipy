@@ -38,7 +38,7 @@ private:
     void setupActions();
     void registerProperties();
     void switchMode(InputMethod mode, fcitx::InputContext *ic);
-    void setFeatureConfig(const char *key, bool value);
+    void applyConfig();
     void updateActions();
     void saveConfig();
     void resetState(fcitx::InputContext *ic);
