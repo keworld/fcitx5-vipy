@@ -1,5 +1,6 @@
 #include "vipy_state.hpp"
 #include "../vietnamese/config_keys.hpp"
+#include "../vietnamese/key_tokens.hpp"
 
 #include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
@@ -14,21 +15,22 @@ namespace vipy::fcitx_wrapper {
 namespace {
 
 std::string keyToken(fcitx::KeySym sym) {
+    namespace key_tokens = vietnamese::key_tokens;
     switch (sym) {
-    case FcitxKey_BackSpace: return "BackSpace";
-    case FcitxKey_Return: return "Return";
-    case FcitxKey_Escape: return "Escape";
-    case FcitxKey_Tab: return "Tab";
-    case FcitxKey_space: return "Space";
-    case FcitxKey_Left: return "Left";
-    case FcitxKey_Up: return "Up";
-    case FcitxKey_Right: return "Right";
-    case FcitxKey_Down: return "Down";
-    case FcitxKey_Home: return "Home";
-    case FcitxKey_End: return "End";
-    case FcitxKey_Prior: return "PageUp";
-    case FcitxKey_Next: return "PageDown";
-    case FcitxKey_Delete: return "Delete";
+    case FcitxKey_BackSpace: return std::string(key_tokens::BackSpace);
+    case FcitxKey_Return: return std::string(key_tokens::Return);
+    case FcitxKey_Escape: return std::string(key_tokens::Escape);
+    case FcitxKey_Tab: return std::string(key_tokens::Tab);
+    case FcitxKey_space: return std::string(key_tokens::Space);
+    case FcitxKey_Left: return std::string(key_tokens::Left);
+    case FcitxKey_Up: return std::string(key_tokens::Up);
+    case FcitxKey_Right: return std::string(key_tokens::Right);
+    case FcitxKey_Down: return std::string(key_tokens::Down);
+    case FcitxKey_Home: return std::string(key_tokens::Home);
+    case FcitxKey_End: return std::string(key_tokens::End);
+    case FcitxKey_Prior: return std::string(key_tokens::PageUp);
+    case FcitxKey_Next: return std::string(key_tokens::PageDown);
+    case FcitxKey_Delete: return std::string(key_tokens::Delete);
 
     // ===== KeyPad (bàn phím số bên phải) =====
     case FcitxKey_KP_0: return "0";
@@ -47,21 +49,21 @@ std::string keyToken(fcitx::KeySym sym) {
     case FcitxKey_KP_Subtract: return "-";
     case FcitxKey_KP_Multiply: return "*";
     case FcitxKey_KP_Divide: return "/";
-    case FcitxKey_KP_Enter: return "Return"; // Enter trên KeyPad
+    case FcitxKey_KP_Enter: return std::string(key_tokens::Return); // Enter trên KeyPad
     case FcitxKey_KP_Equal: return "=";
 
     // KeyPad khi NumLock TẮT (các phím điều hướng)
-    case FcitxKey_KP_Home: return "Home";
-    case FcitxKey_KP_End: return "End";
-    case FcitxKey_KP_Prior: return "PageUp";
-    case FcitxKey_KP_Next: return "PageDown";
-    case FcitxKey_KP_Left: return "Left";
-    case FcitxKey_KP_Up: return "Up";
-    case FcitxKey_KP_Right: return "Right";
-    case FcitxKey_KP_Down: return "Down";
-    case FcitxKey_KP_Insert: return "Insert";
-    case FcitxKey_KP_Delete: return "Delete";
-    case FcitxKey_KP_Begin: return "Home";
+    case FcitxKey_KP_Home: return std::string(key_tokens::Home);
+    case FcitxKey_KP_End: return std::string(key_tokens::End);
+    case FcitxKey_KP_Prior: return std::string(key_tokens::PageUp);
+    case FcitxKey_KP_Next: return std::string(key_tokens::PageDown);
+    case FcitxKey_KP_Left: return std::string(key_tokens::Left);
+    case FcitxKey_KP_Up: return std::string(key_tokens::Up);
+    case FcitxKey_KP_Right: return std::string(key_tokens::Right);
+    case FcitxKey_KP_Down: return std::string(key_tokens::Down);
+    case FcitxKey_KP_Insert: return std::string(key_tokens::Insert);
+    case FcitxKey_KP_Delete: return std::string(key_tokens::Delete);
+    case FcitxKey_KP_Begin: return std::string(key_tokens::Home);
 
     default:
         if (sym >= 32 && sym <= 126) {

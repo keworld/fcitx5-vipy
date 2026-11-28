@@ -1,5 +1,6 @@
 #include "vietnamese_input_method.hpp"
 #include "config_keys.hpp"
+#include "key_tokens.hpp"
 #include "unicode.hpp"
 #include <algorithm>
 #include <cctype>
@@ -169,11 +170,13 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
     // khối so khớp thay vì trải 14 phép so sánh chuỗi trên mỗi phím.
     if (key.size() > 1) {
         // Phím điều hướng
-        static const std::vector<std::string> nav = {
-            "Left", "Up", "Right", "Down",
-            "Home", "End", "PageUp", "PageDown", "Delete"
+        static const std::vector<std::string_view> nav = {
+            key_tokens::Left, key_tokens::Up, key_tokens::Right, key_tokens::Down,
+            key_tokens::Home, key_tokens::End, key_tokens::PageUp,
+            key_tokens::PageDown, key_tokens::Delete
         };
-        if (std::find(nav.begin(), nav.end(), key) != nav.end() || key == "Tab") {
+        if (std::find(nav.begin(), nav.end(), std::string_view(key)) != nav.end() ||
+            key == key_tokens::Tab) {
             if (preedit_.empty())
                 return result();
             auto c = commitText();
@@ -182,7 +185,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
         }
 
         // Phím Escape: hủy preedit
-        if (key == "Escape") {
+        if (key == key_tokens::Escape) {
             if (!preedit_.empty()) {
                 reset();
                 return result(true);
@@ -191,7 +194,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
         }
 
         // Enter / Space: commit văn bản
-        if (key == "Return" || key == "Space") {
+        if (key == key_tokens::Return || key == key_tokens::Space) {
             if (preedit_.empty())
                 return result();
             auto c = commitText();
@@ -202,7 +205,7 @@ VietnameseInputMethod::processKey(const std::string &key, int mods, bool release
         // Backspace: xóa ký tự hiển thị cuối và đồng bộ raw_ theo
         // đúng các phím đã tạo ra ký tự đó, để spell-check và
         // auto-decompose vẫn có hiệu lực sau khi xóa.
-        if (key == "BackSpace") {
+        if (key == key_tokens::BackSpace) {
             if (preedit_.empty())
                 return result();
             if (!literal_.empty()) {

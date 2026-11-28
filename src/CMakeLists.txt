@@ -5,6 +5,7 @@ add_library(vipy MODULE
         fcitx5/vipy-icon-resolver.hpp
         vietnamese/unicode.hpp
         vietnamese/config_keys.hpp
+        vietnamese/key_tokens.hpp
         vietnamese/vietnamese_phonology.hpp
         vietnamese/input_schema.hpp
         vietnamese/syllable_dict.hpp
