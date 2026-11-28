@@ -1,4 +1,5 @@
 #include "vipy_state.hpp"
+#include "../vietnamese/config_keys.hpp"
 
 #include <fcitx/event.h>
 #include <fcitx/inputcontext.h>
@@ -99,10 +100,14 @@ VipyState::VipyState(VipyConfig *config, fcitx::InputContext *ic)
 
 void VipyState::syncConfig() {
     engine_.setInputMethod(*config_.inputMethod);
-    engine_.setConfig("enable_lone_w", *config_.enableLoneW);
-    engine_.setConfig("enable_spell_check", *config_.enableSpellCheck);
-    engine_.setConfig("enable_macro", *config_.enableMacro);
-    engine_.setConfig("enable_auto_decompose", *config_.enableAutoDecompose);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableLoneW),
+                      *config_.enableLoneW);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableSpellCheck),
+                      *config_.enableSpellCheck);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableMacro),
+                      *config_.enableMacro);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableAutoDecompose),
+                      *config_.enableAutoDecompose);
     engine_.setMacroFile(macroFilePath());
 }
 

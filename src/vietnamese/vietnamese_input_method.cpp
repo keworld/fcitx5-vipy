@@ -1,4 +1,5 @@
 #include "vietnamese_input_method.hpp"
+#include "config_keys.hpp"
 #include "unicode.hpp"
 #include <algorithm>
 #include <cctype>
@@ -64,19 +65,19 @@ void VietnameseInputMethod::setInputMethod(InputMethod method) {
 }
 
 void VietnameseInputMethod::setConfig(const std::string &key, bool value) {
-    if (key == "enable_lone_w") {
+    if (key == config_keys::enableLoneW) {
         loneW_ = value;
         if (auto *s = dynamic_cast<TelexSchema*>(schema_.get()))
             s->setLoneW(value);
     }
-    else if (key == "enable_spell_check")
+    else if (key == config_keys::enableSpellCheck)
         spellCheck_ = value;
-    else if (key == "enable_macro")
+    else if (key == config_keys::enableMacro)
         macroEnabled_ = value;
-    else if (key == "enable_auto_decompose")
+    else if (key == config_keys::enableAutoDecompose)
         autoDecompose_ = value;
 
-    if (key == "enable_macro" && value && !macroFile_.empty())
+    if (key == config_keys::enableMacro && value && !macroFile_.empty())
         loadMacros(macroFile_, macros_);
 
     reset();
