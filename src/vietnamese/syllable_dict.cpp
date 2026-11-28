@@ -43,64 +43,6 @@ std::string stripTone(const std::string &s) {
     return unicode::toUtf8(x);
 }
 
-void addPrefixes(std::unordered_set<std::string> &set, const std::string &word) {
-    auto add = [&](const std::string &s) {
-        auto chars = unicode::fromUtf8(s);
-
-        for (size_t i = 1; i <= chars.size(); ++i) {
-            auto p = unicode::toUtf8(chars.substr(0, i));
-            set.insert(p);
-
-            auto a = p.find("ươ");
-            if (a != std::string::npos) {
-                set.insert(p.substr(0, a) + "uơ" + p.substr(a + 4));
-            }
-
-            auto b = p.find("ưo");
-            if (b != std::string::npos) {
-                set.insert(p.substr(0, b) + "uơ" + p.substr(b + 3));
-            }
-        }
-    };
-
-    add(word);
-    add(stripTone(word));
-
-    auto base = unicode::fromUtf8(word);
-    for (auto &c : base) {
-        switch (c) {
-            case U'á': case U'à': case U'ả': case U'ã': case U'ạ':
-            case U'ă': case U'â':
-                c = U'a'; break;
-            case U'é': case U'è': case U'ẻ': case U'ẽ': case U'ẹ':
-            case U'ê':
-                c = U'e'; break;
-            case U'í': case U'ì': case U'ỉ': case U'ĩ': case U'ị':
-                c = U'i'; break;
-            case U'ó': case U'ò': case U'ỏ': case U'õ': case U'ọ':
-            case U'ô': case U'ơ':
-                c = U'o'; break;
-            case U'ú': case U'ù': case U'ủ': case U'ũ': case U'ụ':
-            case U'ư':
-                c = U'u'; break;
-            case U'ý': case U'ỳ': case U'ỷ': case U'ỹ': case U'ỵ':
-                c = U'y'; break;
-            case U'đ':
-                c = U'd'; break;
-            default:
-                break;
-        }
-    }
-
-    auto b = unicode::toUtf8(base);
-    add(b);
-
-    if (!base.empty() && base[0] == U'd') {
-        base[0] = U'đ';
-        add(unicode::toUtf8(base));
-    }
-}
-
 } // namespace anonymous
 
 SyllableDict &SyllableDict::instance() {
@@ -171,18 +113,6 @@ void SyllableDict::load() {
     for (const auto &w : words_) {
         toneStrippedWords_.insert(stripTone(w));
     }
-
-    buildPrefixes();
-}
-
-void SyllableDict::buildPrefixes() {
-    for (const auto &w : words_) {
-        addPrefixes(prefixes_, w);
-    }
-}
-
-bool SyllableDict::isValidPrefix(const std::string &s) const {
-    return s.empty() || prefixes_.empty() || prefixes_.count(unicode::lower(s));
 }
 
 bool SyllableDict::isValidWord(const std::string &s) const {
