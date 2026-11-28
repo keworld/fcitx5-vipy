@@ -22,7 +22,6 @@ public:
 
 private:
     void updatePreedit();
-    void backspace(fcitx::KeyEvent &event);
 
     vietnamese::VietnameseInputMethod engine_;
     VipyConfig &config_;

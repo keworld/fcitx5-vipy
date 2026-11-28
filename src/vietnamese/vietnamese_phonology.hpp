@@ -7,10 +7,7 @@ namespace vipy::vietnamese {
 
 class VietnamesePhonology {
 public:
-    bool isConsonant(const std::string &) const;
-    bool isVowel(const std::string &) const;
     bool isOnsetPrefix(const std::string &) const;
-    bool isNucleusPrefix(const std::string &) const;
     bool isRhymePrefix(const std::string &) const;
     bool isValidShape(const std::string &) const;
     bool canGrow(const std::string &) const;

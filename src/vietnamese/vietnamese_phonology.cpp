@@ -307,53 +307,14 @@ std::string VietnamesePhonology::stripMark(const std::string &s, int mark) const
     return nfc(toUtf8(out));
 }
 
-bool VietnamesePhonology::isConsonant(const std::string &s) const {
-    auto x = lower(s);
-    return in(x, onsets) || in(x, finals);
-}
-
 std::string VietnamesePhonology::getFinalConsonant(const std::string &s) const {
     auto b = lowerBare(s);
     auto onset = onsetOf(b);
     return toUtf8(finalOf(b.substr(onset.size())));
 }
 
-bool VietnamesePhonology::isVowel(const std::string &s) const {
-    if (s.empty()) {
-        return false;
-    }
-
-    auto x = fromUtf8(unicode::lower(nfc(s)));
-    auto stripped = fromUtf8(stripTone(toUtf8(x)));
-
-    bool has_vietnamese_vowel = false;
-    for (char32_t c : stripped) {
-        if (c == U'ă' || c == U'â' || c == U'ê' || c == U'ô' || c == U'ơ' || c == U'ư') {
-            has_vietnamese_vowel = true;
-            break;
-        }
-    }
-
-    if (has_vietnamese_vowel) {
-        return in(stripped, vowels);
-    }
-
-    // Tối ưu: bare32(x) tính MỘT LẦN ngoài vòng lặp (bản gốc tính 55 lần),
-    // và dùng bareVowels đã precomputed (bản gốc gọi bare32(v) 55 lần).
-    // Điều kiện gốc `bare32(v).rfind(bx,0)==0 && bare32(v)==bare32(x)`
-    // tương đương logic với `bare32(v) == bare32(x)`.
-    auto bx = bare32(x);
-    const auto &bv = tables().bareVowels;
-    return std::find(bv.begin(), bv.end(), bx) != bv.end();
-}
-
 bool VietnamesePhonology::isOnsetPrefix(const std::string &s) const {
     return prefixOf(lower(s), onsets);
-}
-
-bool VietnamesePhonology::isNucleusPrefix(const std::string &s) const {
-    auto x = bare32(lower(s));
-    return isNucleusPrefixBare(x);
 }
 
 bool VietnamesePhonology::isRhymePrefix(const std::string &s) const {

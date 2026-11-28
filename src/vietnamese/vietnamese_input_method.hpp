@@ -30,7 +30,6 @@ private:
     // các phím đã tạo ra nó (định nghĩa trong .cpp).
     void removeLastCpRaw();
     std::unique_ptr<InputSchema> schema_;
-    InputMethod method_;
     VietnamesePhonology phon_;
     SyllableDict &dict_;
     std::unordered_map<std::string,std::string> macros_;

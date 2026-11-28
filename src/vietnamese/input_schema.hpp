@@ -12,7 +12,6 @@ struct Action { int value = 0; ActionType type = ActionType::None; };
 class InputSchema {
 public:
     virtual ~InputSchema() = default;
-    virtual std::string name() const = 0;
     virtual Action match(const std::string &, const std::string &) const;
     int isMark(const std::string &) const;
     int isTone(const std::string &) const;
@@ -25,7 +24,6 @@ protected:
 class TelexSchema final : public InputSchema {
 public:
     explicit TelexSchema(bool loneW = true);
-    std::string name() const override { return "telex"; }
     Action match(const std::string &, const std::string &) const override;
     void setLoneW(bool enabled) { loneW_ = enabled; }
 private:
@@ -34,6 +32,5 @@ private:
 class VNISchema final : public InputSchema {
 public:
     VNISchema();
-    std::string name() const override { return "vni"; }
 };
 } // namespace vipy::vietnamese

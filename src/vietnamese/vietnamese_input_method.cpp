@@ -50,14 +50,12 @@ std::string VietnameseInputMethod::reconstructCached(const std::string &word) co
 
 
 VietnameseInputMethod::VietnameseInputMethod(InputMethod method)
-    : method_(method),
-      dict_(SyllableDict::instance()) {
+    : dict_(SyllableDict::instance()) {
     setInputMethod(method);
     reset();
 }
 
 void VietnameseInputMethod::setInputMethod(InputMethod method) {
-    method_ = method;
     if (method == InputMethod::Vni)
         schema_ = std::make_unique<VNISchema>();
     else
