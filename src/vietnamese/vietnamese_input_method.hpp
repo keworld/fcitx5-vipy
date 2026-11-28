@@ -26,6 +26,7 @@ public:
     std::string commitAndReset();
     const std::string &preedit() const { return preedit_; }
 private:
+    void loadMacrosChecked();
     void sync();
     ProcessResult result(bool consumed=false, std::string commit={}) const;
     // Xóa codepoint cuối cùng của base_ khỏi raw_ theo đúng

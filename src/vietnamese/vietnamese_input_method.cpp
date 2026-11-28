@@ -4,6 +4,8 @@
 #include "unicode.hpp"
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
+#include <iostream>
 #include <utility>
 
 namespace vipy::vietnamese {
@@ -64,6 +66,16 @@ void VietnameseInputMethod::setInputMethod(InputMethod method) {
     reset();
 }
 
+void VietnameseInputMethod::loadMacrosChecked() {
+    if (macroFile_.empty() || !macroEnabled_) {
+        return;
+    }
+    if (loadMacros(macroFile_, macros_) == 0 &&
+        !std::filesystem::is_regular_file(macroFile_)) {
+        std::cerr << "[vipy] cannot load macros from " << macroFile_ << '\n';
+    }
+}
+
 void VietnameseInputMethod::setConfig(const std::string &key, bool value) {
     if (key == config_keys::enableLoneW) {
         loneW_ = value;
@@ -77,8 +89,8 @@ void VietnameseInputMethod::setConfig(const std::string &key, bool value) {
     else if (key == config_keys::enableAutoDecompose)
         autoDecompose_ = value;
 
-    if (key == config_keys::enableMacro && value && !macroFile_.empty())
-        loadMacros(macroFile_, macros_);
+    if (key == config_keys::enableMacro && value)
+        loadMacrosChecked();
 
     reset();
 }
@@ -86,7 +98,7 @@ void VietnameseInputMethod::setConfig(const std::string &key, bool value) {
 void VietnameseInputMethod::setMacroFile(const std::string &file) {
     macroFile_ = file;
     if (macroEnabled_)
-        loadMacros(file, macros_);
+        loadMacrosChecked();
     reset();
 }
 
