@@ -65,6 +65,9 @@ U32 stripCombining(const U32 &s) {
     return out;
 }
 
+// F-15 contract: bare32() consumes an ALREADY lowercased/normalized U32 buffer.
+// It intentionally reuses the caller's representation (N020) instead of going
+// back through UTF-8/ICU; do not merge it with lowerBare().
 U32 bare32(const U32 &s) {
     U32 out = stripCombining(s);
     for (auto &cp : out) {
@@ -74,6 +77,9 @@ U32 bare32(const U32 &s) {
     return out;
 }
 
+// F-15 contract: lowerBare() fuses lower + NFD + combining removal + đ->d in a
+// single ICU pass over UTF-8 input (N016). Keep this path separate from bare32()
+// so canGrow() retains its measured allocation-free comparisons.
 U32 lowerBare(const std::string &s) {
     icu::UnicodeString input = icu::UnicodeString::fromUTF8(s);
     input.toLower();
