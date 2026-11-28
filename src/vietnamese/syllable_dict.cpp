@@ -55,7 +55,12 @@ SyllableDict::SyllableDict(std::string_view userConfigDir) {
     load(userConfigDir);
 }
 
-void SyllableDict::load(std::string_view userConfigDir) {
+namespace {
+
+// Separate resolver: dictionary lookup keeps its own priority chain
+// (FCITX_TELEX_DICT > user config > system/build) and is not shared with the
+// macro resolver.
+std::vector<std::filesystem::path> dictCandidates(std::string_view userConfigDir) {
     std::vector<std::filesystem::path> candidates;
     const char *configured = std::getenv("FCITX_TELEX_DICT");
 
@@ -64,31 +69,37 @@ void SyllableDict::load(std::string_view userConfigDir) {
         if (!std::filesystem::path(configured).is_absolute()) {
             candidates.emplace_back(std::filesystem::path(VIPY_DATA_DIR) / configured);
         }
-    } else {
-        std::filesystem::path config;
-        if (!userConfigDir.empty()) {
-            config = std::filesystem::path(userConfigDir);
-        } else if (const char *xdgConfigHome = std::getenv("XDG_CONFIG_HOME");
-                   xdgConfigHome && *xdgConfigHome) {
-            config = xdgConfigHome;
-        } else if (const char *home = std::getenv("HOME"); home && *home) {
-            config = std::filesystem::path(home) / ".config";
-        }
-        if (!config.empty()) {
-            candidates.emplace_back(config /
-                                    std::string(data_paths::appDataSubdir) /
-                                    std::string(data_paths::dictFileName));
-        }
-
-        const std::vector<std::filesystem::path> defaults = {
-            std::filesystem::path(VIPY_DATA_DIR) / std::string(data_paths::dictFileName),
-            std::filesystem::path(VIPY_SOURCE_DATA_DIR) / std::string(data_paths::dictFileName),
-            std::filesystem::path(VIPY_SOURCE_DICT_DIR) / std::string(data_paths::dictFileName)
-        };
-        candidates.insert(candidates.end(), defaults.begin(), defaults.end());
+        return candidates;
     }
 
-    for (const auto &path : candidates) {
+    std::filesystem::path config;
+    if (!userConfigDir.empty()) {
+        config = std::filesystem::path(userConfigDir);
+    } else if (const char *xdgConfigHome = std::getenv("XDG_CONFIG_HOME");
+               xdgConfigHome && *xdgConfigHome) {
+        config = xdgConfigHome;
+    } else if (const char *home = std::getenv("HOME"); home && *home) {
+        config = std::filesystem::path(home) / ".config";
+    }
+    if (!config.empty()) {
+        candidates.emplace_back(config /
+                                std::string(data_paths::appDataSubdir) /
+                                std::string(data_paths::dictFileName));
+    }
+
+    const std::vector<std::filesystem::path> defaults = {
+        std::filesystem::path(VIPY_DATA_DIR) / std::string(data_paths::dictFileName),
+        std::filesystem::path(VIPY_SOURCE_DATA_DIR) / std::string(data_paths::dictFileName),
+        std::filesystem::path(VIPY_SOURCE_DICT_DIR) / std::string(data_paths::dictFileName)
+    };
+    candidates.insert(candidates.end(), defaults.begin(), defaults.end());
+    return candidates;
+}
+
+} // namespace
+
+void SyllableDict::load(std::string_view userConfigDir) {
+    for (const auto &path : dictCandidates(userConfigDir)) {
         std::ifstream f(path);
         if (!f) continue;
 
