@@ -136,7 +136,7 @@ void VipyState::syncConfig() {
         return;
     }
 
-    auto result = engine_.processKey(key_str, 0, false);
+    auto result = engine_.processKey(key_str);
 
     if (!result.consumed) {
         // Engine co the da tu commit + reset (Space/Enter/Nav/dau cau).

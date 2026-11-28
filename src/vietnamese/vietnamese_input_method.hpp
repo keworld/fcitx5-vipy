@@ -18,7 +18,7 @@ public:
     void setInputMethod(InputMethod);
     void setConfig(const std::string &, bool);
     void setMacroFile(const std::string &);
-    ProcessResult processKey(const std::string &, int modifiers=0, bool release=false);
+    ProcessResult processKey(const std::string &);
     std::string commitText() const;
     void reset();
     std::string commitAndReset();

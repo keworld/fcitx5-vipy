@@ -9,8 +9,6 @@
 namespace vipy::vietnamese {
 
 namespace {
-    constexpr int hotkey = 6;
-
     bool asciiAlnum(const std::string &s) {
         return s.size() == 1 &&
                std::isalnum(static_cast<unsigned char>(s[0]));
@@ -150,20 +148,7 @@ VietnameseInputMethod::result(bool consumed, std::string commit) const {
 }
 
 VietnameseInputMethod::ProcessResult
-VietnameseInputMethod::processKey(const std::string &key, int mods, bool release) {
-    // Bỏ qua sự kiện nhả phím
-    if (release)
-        return result();
-
-    // Phím hotkey (Ctrl/Alt...)
-    if (mods & hotkey) {
-        if (preedit_.empty())
-            return result();
-        auto c = commitText();
-        reset();
-        return result(false, std::move(c));
-    }
-
+VietnameseInputMethod::processKey(const std::string &key) {
     // Mọi tên phím đặc biệt ở dưới (điều hướng, Tab, Escape, Return,
     // Space, BackSpace) đều dài tối thiểu 2 byte. Phím 1 ký tự — tức mọi
     // chữ/số ASCII đi m qua đây — không thể khớp tên nào, nên bỏ qua trọn
