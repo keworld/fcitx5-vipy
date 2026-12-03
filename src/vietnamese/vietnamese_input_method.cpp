@@ -88,10 +88,14 @@ void VietnameseInputMethod::setConfig(const std::string &key, bool value) {
         macroEnabled_ = value;
     else if (key == config_keys::enableAutoDecompose)
         autoDecompose_ = value;
-    else if (key == config_keys::enableModernStyle)
+    else if (key == config_keys::enableModernStyle) {
         modernStyle_ = value;
-    else if (key == config_keys::enableFreeMarking)
+        phon_.setModernStyle(value);
+    }
+    else if (key == config_keys::enableFreeMarking) {
         freeMarking_ = value;
+        phon_.setFreeMarking(value);
+    }
     else if (key == config_keys::enableAutoNonVnRestore)
         autoNonVnRestore_ = value;
     else if (key == config_keys::enableCapitalizeMacro)
@@ -308,6 +312,14 @@ VietnameseInputMethod::processKey(const std::string &key) {
                 break;
             }
             case ActionType::Tone: {
+                if (!freeMarking_ && !phon_.lastCharIsVowel(word)) {
+                    // Bamboo without free tone marking only accepts a tone
+                    // when the last appended key is a vowel; otherwise the
+                    // key falls back to a literal character.
+                    literal = key;
+                    action = ActionType::None;
+                    break;
+                }
                 const std::string oldWord = word;
                 word = phon_.placeTone(word, a.value);
                 int cp = lastChangedCp(oldWord, word);
@@ -355,9 +367,14 @@ std::string VietnameseInputMethod::commitText() const {
     if (autoDecompose_ && invalid) {
         //Chỉ xả dấu nếu text thực sự có dấu/thanh điệu để xả.
         std::string bareText = phon_.bare(text);
-        text = (bareText == text) ? text : fallback;
-    } else if (spellCheck_ && invalid)
+        if (bareText != text) {
+            text = bareText;
+        } else if (autoNonVnRestore_) {
+            text = fallback;
+        }
+    } else if (spellCheck_ && invalid && autoNonVnRestore_) {
         text = fallback;
+    }
 
     // Áp dụng macro
     text = applyMacro(text, macros_, macroEnabled_);

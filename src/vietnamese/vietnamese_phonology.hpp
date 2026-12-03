@@ -7,6 +7,8 @@ namespace vipy::vietnamese {
 
 class VietnamesePhonology {
 public:
+    void setModernStyle(bool value) { modernStyle_ = value; }
+    void setFreeMarking(bool value) { freeMarking_ = value; }
     bool isOnsetPrefix(const std::string &) const;
     bool isRhymePrefix(const std::string &) const;
     bool isValidShape(const std::string &) const;
@@ -22,11 +24,14 @@ public:
     int wordTone(const std::string &) const;
     std::vector<int> wordMark(const std::string &) const;
     std::string placeTone(const std::string &, int) const;
+    bool lastCharIsVowel(const std::string &) const;
     std::string placeMark(const std::string &, int) const;
     std::vector<std::string> vowelComponents(const std::string &) const;
     int markPosition(const std::string &, int) const;
 
 private:
+    bool modernStyle_ = false;
+    bool freeMarking_ = true;
     std::string vowelOf(const std::string &) const;
     int validToneIndex(const std::string &) const;
     std::string transformTone(const std::string &, int) const;
