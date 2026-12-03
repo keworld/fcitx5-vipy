@@ -143,7 +143,7 @@ void VipyState::commitText(const std::string &text) {
     }
 }
 
-    void VipyState::keyEvent(fcitx::KeyEvent &event) {
+void VipyState::keyEvent(fcitx::KeyEvent &event) {
     if (event.isRelease() || event.key().isModifier()) {
         return;
     }
