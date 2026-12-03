@@ -400,9 +400,7 @@ std::string VietnameseInputMethod::commitText() const {
     if (autoDecompose_ && invalid) {
         //Chỉ xả dấu nếu text thực sự có dấu/thanh điệu để xả.
         std::string bareText = phon_.bare(text);
-        if (bareText != text) {
-            text = bareText;
-        } else if (autoNonVnRestore_) {
+        if (bareText != text && autoNonVnRestore_) {
             text = fallback;
         }
     } else if (spellCheck_ && invalid && autoNonVnRestore_) {

@@ -396,6 +396,18 @@ int main() {
         assert(restoreOn.commitText() == "tieengx");
     }
 
+    // --- autoNonVnRestore với autoDecompose=true (hồi quy mặc định N050) ---
+    {
+        VietnameseInputMethod defaultEngine;
+        assert(type(defaultEngine, "tieengx") == "tiễng");
+        assert(defaultEngine.commitText() == "tieengx");
+
+        VietnameseInputMethod restoreOff;
+        restoreOff.setConfig("enable_auto_non_vn_restore", false);
+        assert(type(restoreOff, "tieengx") == "tiễng");
+        assert(restoreOff.commitText() == restoreOff.preedit());
+    }
+
     // --- BackSpace: xóa 1 ký tự hiển thị cuối, KHÔNG "undo" từng thao tác gõ dấu ---
     VietnameseInputMethod bsEngine;
     assert(type(bsEngine, "tieensfjs") == "tiến");
