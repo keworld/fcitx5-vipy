@@ -58,6 +58,13 @@ if(BUILD_TESTING)
             Fcitx5::Core Fcitx5::Utils)
     add_test(NAME vipy-config-regression COMMAND vipy-config-regression)
 
+    add_executable(vipy-charset-regression
+            tests/output_charset_test.cpp
+            src/vietnamese/output_charset.cpp)
+    target_include_directories(vipy-charset-regression PRIVATE src)
+    target_link_libraries(vipy-charset-regression PRIVATE ICU::uc ICU::i18n)
+    add_test(NAME vipy-charset-regression COMMAND vipy-charset-regression)
+
     add_executable(vipy-dictionary-path-regression
             tests/dictionary_path_regression.cpp
             src/vietnamese/syllable_dict.cpp)

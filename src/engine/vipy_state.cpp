@@ -124,6 +124,13 @@ void VipyState::syncConfig() {
     engine_.setConfig(std::string(vietnamese::config_keys::enableCapitalizeMacro),
                       *config_.enableCapitalizeMacro);
     engine_.setMacroFile(macroFilePath(userConfigDir()));
+    charset_ = vietnamese::charsetFromName(*config_.outputCharset);
+}
+
+void VipyState::commitText(const std::string &text) {
+    if (ic_ && !text.empty()) {
+        ic_->commitString(vietnamese::convert(text, charset_));
+    }
 }
 
     void VipyState::keyEvent(fcitx::KeyEvent &event) {
@@ -155,7 +162,7 @@ void VipyState::syncConfig() {
         // Engine co the da tu commit + reset (Space/Enter/Nav/dau cau).
         // Phai xuat ket qua commit trong result, khong duoc bo qua.
         if (!result.commit.empty()) {
-            ic_->commitString(result.commit);
+            commitText(result.commit);
         } else if (!engine_.preedit().empty()) {
             commitAndReset();
         }
@@ -166,7 +173,7 @@ void VipyState::syncConfig() {
     event.filterAndAccept();
 
     if (!result.commit.empty()) {
-        ic_->commitString(result.commit);
+        commitText(result.commit);
     }
 
     updatePreedit();
@@ -180,9 +187,7 @@ void VipyState::reset() {
 void VipyState::commitAndReset(const std::string &suffix) {
     std::string text = engine_.commitAndReset() + suffix;
 
-    if (!text.empty()) {
-        ic_->commitString(text);
-    }
+    commitText(text);
     updatePreedit();
 }
 

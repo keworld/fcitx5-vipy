@@ -22,6 +22,7 @@ add_library(vipy MODULE
         vietnamese/input_schema.cpp
         vietnamese/syllable_dict.cpp
         vietnamese/macro.cpp
+        vietnamese/output_charset.cpp
         vietnamese/vietnamese_input_method.cpp
         engine/vipy_state.cpp
         engine/mode_action.cpp

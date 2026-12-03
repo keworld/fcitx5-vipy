@@ -1,6 +1,7 @@
 #ifndef VIPY_STATE_HPP
 #define VIPY_STATE_HPP
 
+#include "../vietnamese/output_charset.hpp"
 #include "../vietnamese/vietnamese_input_method.hpp"
 #include "vipy_config.hpp"
 
@@ -22,10 +23,12 @@ public:
 
 private:
     void updatePreedit();
+    void commitText(const std::string &text);
 
     vietnamese::VietnameseInputMethod engine_;
     VipyConfig &config_;
     fcitx::InputContext *ic_;
+    vietnamese::Charset charset_ = vietnamese::Charset::Unicode;
 };
 
 } // namespace vipy::fcitx_wrapper
