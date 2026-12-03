@@ -115,6 +115,14 @@ void VipyState::syncConfig() {
                       *config_.enableMacro);
     engine_.setConfig(std::string(vietnamese::config_keys::enableAutoDecompose),
                       *config_.enableAutoDecompose);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableModernStyle),
+                      *config_.enableModernStyle);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableFreeMarking),
+                      *config_.enableFreeMarking);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableAutoNonVnRestore),
+                      *config_.enableAutoNonVnRestore);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableCapitalizeMacro),
+                      *config_.enableCapitalizeMacro);
     engine_.setMacroFile(macroFilePath(userConfigDir()));
 }
 

@@ -38,6 +38,8 @@ private:
     std::unordered_map<std::string,std::string> macros_;
     std::string macroFile_;
     bool loneW_=true, spellCheck_=true, macroEnabled_=true, autoDecompose_=true;
+    bool modernStyle_=false, freeMarking_=true, autoNonVnRestore_=true;
+    bool capitalizeMacro_=true;
     std::string base_,literal_,preedit_,raw_;
     bool lonePending_=false;
     // raw_ luôn đồng bộ với preedit để BackSpace chỉ xóa đúng các phím

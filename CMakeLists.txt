@@ -52,6 +52,12 @@ if(BUILD_TESTING)
     target_link_libraries(vipy-vietnamese-regression PRIVATE ICU::uc ICU::i18n)
     add_test(NAME vipy-vietnamese-regression COMMAND vipy-vietnamese-regression)
 
+    add_executable(vipy-config-regression tests/vipy_config_test.cpp)
+    target_include_directories(vipy-config-regression PRIVATE src)
+    target_link_libraries(vipy-config-regression PRIVATE
+            Fcitx5::Core Fcitx5::Utils)
+    add_test(NAME vipy-config-regression COMMAND vipy-config-regression)
+
     add_executable(vipy-dictionary-path-regression
             tests/dictionary_path_regression.cpp
             src/vietnamese/syllable_dict.cpp)

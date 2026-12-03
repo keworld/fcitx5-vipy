@@ -88,6 +88,14 @@ void VietnameseInputMethod::setConfig(const std::string &key, bool value) {
         macroEnabled_ = value;
     else if (key == config_keys::enableAutoDecompose)
         autoDecompose_ = value;
+    else if (key == config_keys::enableModernStyle)
+        modernStyle_ = value;
+    else if (key == config_keys::enableFreeMarking)
+        freeMarking_ = value;
+    else if (key == config_keys::enableAutoNonVnRestore)
+        autoNonVnRestore_ = value;
+    else if (key == config_keys::enableCapitalizeMacro)
+        capitalizeMacro_ = value;
 
     if (key == config_keys::enableMacro && value)
         loadMacrosChecked();

@@ -2,9 +2,11 @@ add_library(vipy MODULE
         # Headers (Khai báo để CLion nhận diện project target)
         input_method.hpp
         engine/vipy_config.hpp
+        engine/vipy_custom_keymap.hpp
         fcitx5/vipy-icon-resolver.hpp
         vietnamese/unicode.hpp
         vietnamese/config_keys.hpp
+        vietnamese/output_charset.hpp
         vietnamese/data_paths.hpp
         vietnamese/key_tokens.hpp
         vietnamese/tone_tables.hpp

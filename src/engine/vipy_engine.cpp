@@ -48,6 +48,7 @@ VietnameseInputMethodEngine::VietnameseInputMethodEngine(fcitx::Instance *instan
                   !*config_.enableAutoDecompose);
               applyConfig();
           }) {
+    config_.outputCharset.annotation().setList(charsetList());
     reloadConfig();
     registerProperties();
     setupActions();
