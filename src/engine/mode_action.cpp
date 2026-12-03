@@ -17,7 +17,7 @@ std::string ModeAction::shortText(fcitx::InputContext *) const {
 }
 
 std::string ModeAction::icon(fcitx::InputContext *) const {
-    return "fcitx-vipy";
+    return icon_;
 }
 
 bool ModeAction::isChecked(fcitx::InputContext *) const {
@@ -36,11 +36,17 @@ ToggleAction::ToggleAction(std::string text, std::function<bool()> checked,
 }
 
 std::string ToggleAction::shortText(fcitx::InputContext *) const {
+    if (!enabledText_.empty() && checked_()) {
+        return enabledText_;
+    }
+    if (!disabledText_.empty() && !checked_()) {
+        return disabledText_;
+    }
     return text_;
 }
 
 std::string ToggleAction::icon(fcitx::InputContext *) const {
-    return "fcitx-vipy";
+    return icon_;
 }
 
 bool ToggleAction::isChecked(fcitx::InputContext *) const {

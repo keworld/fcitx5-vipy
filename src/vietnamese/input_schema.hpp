@@ -4,6 +4,8 @@
 
 #include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace vipy::vietnamese {
 enum class ActionType { None, Mark, Tone, ToggleMark, ToggleTone, LoneW };
@@ -32,5 +34,13 @@ private:
 class VNISchema final : public InputSchema {
 public:
     VNISchema();
+};
+// bamboo-compatible custom keymap: every entry maps a key to a bamboo rule
+// definition such as "DauSac", "A_Â" or "UOA_ƯƠĂ". Unsupported definitions
+// (pure appending rules) are ignored instead of guessing.
+class CustomSchema : public InputSchema {
+public:
+    explicit CustomSchema(
+        const std::vector<std::pair<std::string, std::string>> &definitions);
 };
 } // namespace vipy::vietnamese

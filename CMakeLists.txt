@@ -65,6 +65,22 @@ if(BUILD_TESTING)
     target_link_libraries(vipy-charset-regression PRIVATE ICU::uc ICU::i18n)
     add_test(NAME vipy-charset-regression COMMAND vipy-charset-regression)
 
+    add_executable(vipy-bamboo-parity-regression
+            tests/bamboo_parity_test.cpp
+            src/vietnamese/vietnamese_phonology.cpp
+            src/vietnamese/input_schema.cpp
+            src/vietnamese/syllable_dict.cpp
+            src/vietnamese/macro.cpp
+            src/vietnamese/vietnamese_input_method.cpp)
+    target_include_directories(vipy-bamboo-parity-regression PRIVATE src)
+    target_compile_definitions(vipy-bamboo-parity-regression PRIVATE
+            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
+    target_link_libraries(vipy-bamboo-parity-regression PRIVATE ICU::uc ICU::i18n)
+    add_test(NAME vipy-bamboo-parity-regression
+            COMMAND vipy-bamboo-parity-regression)
+
     add_executable(vipy-dictionary-path-regression
             tests/dictionary_path_regression.cpp
             src/vietnamese/syllable_dict.cpp)

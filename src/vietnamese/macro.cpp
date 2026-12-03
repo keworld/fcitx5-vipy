@@ -133,19 +133,46 @@ int loadMacros(const std::string &path, std::unordered_map<std::string, std::str
     return loaded;
 }
 
-std::string applyMacro(const std::string &text, const std::unordered_map<std::string, std::string> &macros, bool enabled) {
+namespace {
+
+// bamboo's determineMacroCase: an all-lowercase trigger lowercases the
+// replacement, an all-uppercase trigger uppercases it, anything mixed keeps
+// the replacement exactly as configured.
+std::string applyMacroCase(const std::string &trigger,
+                           const std::string &replacement) {
+    bool hasLower = false;
+    bool hasUpper = false;
+    for (char32_t cp : unicode::fromUtf8(trigger)) {
+        if (u_islower(static_cast<UChar32>(cp))) {
+            hasLower = true;
+        } else if (u_isupper(static_cast<UChar32>(cp))) {
+            hasUpper = true;
+        }
+    }
+    if (!hasUpper) {
+        return unicode::lower(replacement);
+    }
+    if (!hasLower) {
+        return unicode::upper(replacement);
+    }
+    return replacement;
+}
+
+} // namespace
+
+std::string applyMacro(const std::string &text, const std::unordered_map<std::string, std::string> &macros, bool enabled, bool capitalize) {
     if (!enabled || text.empty()) {
         return text;
     }
 
     auto i = macros.find(text);
     if (i != macros.end()) {
-        return i->second;
+        return capitalize ? applyMacroCase(text, i->second) : i->second;
     }
 
     i = macros.find(unicode::lower(text));
     if (i != macros.end()) {
-        return i->second;
+        return capitalize ? applyMacroCase(text, i->second) : i->second;
     }
 
     return text;

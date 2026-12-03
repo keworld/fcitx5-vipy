@@ -16,7 +16,7 @@
 
 namespace vipy {
 
-FCITX_CONFIG_ENUM_NAME(InputMethod, "Telex", "VNI");
+FCITX_CONFIG_ENUM_NAME(InputMethod, "Telex", "VNI", "Custom");
 
 // Same contract as bamboo: a string option rendered as a fixed combo box.
 struct StringListAnnotation : public fcitx::EnumAnnotation {

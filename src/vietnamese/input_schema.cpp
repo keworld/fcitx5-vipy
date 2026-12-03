@@ -203,4 +203,83 @@ VNISchema::VNISchema() {
     };
 }
 
+namespace {
+
+std::string trim(const std::string &s) {
+    const auto first = s.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) {
+        return {};
+    }
+    const auto last = s.find_last_not_of(" \t\r\n");
+    return s.substr(first, last - first + 1);
+}
+
+int toneFromDefinition(const std::string &definition) {
+    if (definition == "DauSac") return 1;
+    if (definition == "DauHuyen") return 2;
+    if (definition == "DauHoi") return 3;
+    if (definition == "DauNga") return 4;
+    if (definition == "DauNang") return 5;
+    return -1;
+}
+
+// Maps a marked Vietnamese character to the Vipy mark code (1 breve,
+// 2 hat, 3 horn, 4 dash). Tone-carrying variants are reduced to their base.
+int markFromChar(char32_t c) {
+    switch (c) {
+    case U'ă': case U'Ă': return 1;
+    case U'â': case U'Â':
+    case U'ê': case U'Ê':
+    case U'ô': case U'Ô': return 2;
+    case U'ơ': case U'Ơ':
+    case U'ư': case U'Ư': return 3;
+    case U'đ': case U'Đ': return 4;
+    default: return 0;
+    }
+}
+
+} // namespace
+
+CustomSchema::CustomSchema(
+    const std::vector<std::pair<std::string, std::string>> &definitions) {
+    for (const auto &[rawKey, rawDefinition] : definitions) {
+        const auto keyChars = unicode::fromUtf8(lowerKey(trim(rawKey)));
+        if (keyChars.empty()) {
+            continue;
+        }
+        const std::string key = unicode::toUtf8({keyChars.front()});
+        const std::string definition = trim(rawDefinition);
+
+        if (const int tone = toneFromDefinition(definition); tone > 0) {
+            tones_[key] = tone;
+            continue;
+        }
+
+        // Mark definition: <effective-ons>_<results>[_<append>]. Only the
+        // mark part is meaningful for Vipy; appending tails are ignored.
+        const auto underscore = definition.find('_');
+        if (underscore == std::string::npos || underscore == 0) {
+            continue;
+        }
+        const std::string effectiveOn = definition.substr(0, underscore);
+        std::string rest = definition.substr(underscore + 1);
+        if (const auto second = rest.find('_'); second != std::string::npos) {
+            rest = rest.substr(0, second);
+        }
+
+        const auto ons = unicode::fromUtf8(unicode::lower(effectiveOn));
+        const auto results = unicode::fromUtf8(unicode::lower(rest));
+        const size_t count = std::min(ons.size(), results.size());
+        for (size_t i = 0; i < count; ++i) {
+            const int mark = markFromChar(results[i]);
+            if (mark > 0) {
+                pairs_[unicode::toUtf8({ons[i]}) + key] = mark;
+                // The base match() only looks at pairs_ when the key is
+                // registered in marks_, so mirror the definition there.
+                marks_[key] = mark;
+            }
+        }
+    }
+}
+
 } // namespace vipy::vietnamese
