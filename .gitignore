@@ -6,3 +6,6 @@ build/
 compile_commands.json
 cmake-build-debug/
 /tests/
+/agent
+/.agent-data/
+/build-debug/
