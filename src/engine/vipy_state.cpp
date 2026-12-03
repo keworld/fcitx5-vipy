@@ -93,8 +93,10 @@ std::string macroFilePath(const std::string &configDir) {
                      std::string(vietnamese::data_paths::macroFileName);
 }
 
-VipyState::VipyState(VipyConfig *config, fcitx::InputContext *ic)
-    : engine_(*config->inputMethod, userConfigDir()), config_(*config), ic_(ic) {
+VipyState::VipyState(VipyConfig *config, const VipyCustomKeymap *customKeymap,
+                     fcitx::InputContext *ic)
+    : engine_(*config->inputMethod, userConfigDir()), config_(*config),
+      customKeymap_(customKeymap), ic_(ic) {
     static std::once_flag dictionaryWarning;
     std::call_once(dictionaryWarning, [] {
         if (!vietnamese::SyllableDict::instance().available()) {
@@ -115,11 +117,43 @@ void VipyState::syncConfig() {
                       *config_.enableMacro);
     engine_.setConfig(std::string(vietnamese::config_keys::enableAutoDecompose),
                       *config_.enableAutoDecompose);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableModernStyle),
+                      *config_.enableModernStyle);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableFreeMarking),
+                      *config_.enableFreeMarking);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableAutoNonVnRestore),
+                      *config_.enableAutoNonVnRestore);
+    engine_.setConfig(std::string(vietnamese::config_keys::enableCapitalizeMacro),
+                      *config_.enableCapitalizeMacro);
+    if (customKeymap_) {
+        std::vector<std::pair<std::string, std::string>> keymap;
+        keymap.reserve(customKeymap_->customKeymap->size());
+        for (const auto &entry : *customKeymap_->customKeymap) {
+            keymap.emplace_back(*entry.key, *entry.value);
+        }
+        engine_.setCustomKeymap(keymap);
+    }
     engine_.setMacroFile(macroFilePath(userConfigDir()));
+    charset_ = vietnamese::charsetFromName(*config_.outputCharset);
 }
 
-    void VipyState::keyEvent(fcitx::KeyEvent &event) {
+void VipyState::commitText(const std::string &text) {
+    if (ic_ && !text.empty()) {
+        ic_->commitString(vietnamese::convert(text, charset_));
+    }
+}
+
+void VipyState::keyEvent(fcitx::KeyEvent &event) {
     if (event.isRelease() || event.key().isModifier()) {
+        return;
+    }
+
+    // Restore the last word exactly as typed, like bamboo's Shift+Space.
+    if (!engine_.preedit().empty() &&
+        event.key().checkKeyList(*config_.restoreKeyStroke)) {
+        engine_.restoreKeyStroke();
+        event.filterAndAccept();
+        updatePreedit();
         return;
     }
 
@@ -147,7 +181,7 @@ void VipyState::syncConfig() {
         // Engine co the da tu commit + reset (Space/Enter/Nav/dau cau).
         // Phai xuat ket qua commit trong result, khong duoc bo qua.
         if (!result.commit.empty()) {
-            ic_->commitString(result.commit);
+            commitText(result.commit);
         } else if (!engine_.preedit().empty()) {
             commitAndReset();
         }
@@ -158,7 +192,7 @@ void VipyState::syncConfig() {
     event.filterAndAccept();
 
     if (!result.commit.empty()) {
-        ic_->commitString(result.commit);
+        commitText(result.commit);
     }
 
     updatePreedit();
@@ -172,9 +206,7 @@ void VipyState::reset() {
 void VipyState::commitAndReset(const std::string &suffix) {
     std::string text = engine_.commitAndReset() + suffix;
 
-    if (!text.empty()) {
-        ic_->commitString(text);
-    }
+    commitText(text);
     updatePreedit();
 }
 
@@ -195,7 +227,10 @@ void VipyState::updatePreedit() {
 
     const bool useClientPreedit =
         ic_->capabilityFlags().test(fcitx::CapabilityFlag::Preedit);
-    fcitx::TextFormatFlags formatFlags{fcitx::TextFormatFlag::Underline};
+    fcitx::TextFormatFlags formatFlags;
+    if (useClientPreedit && *config_.enableDisplayUnderline) {
+        formatFlags = fcitx::TextFormatFlag::Underline;
+    }
     fcitx::Text text(preeditStr, formatFlags);
 
     text.setCursor(static_cast<int>(preeditStr.size()));

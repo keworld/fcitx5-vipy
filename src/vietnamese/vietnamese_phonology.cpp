@@ -464,7 +464,15 @@ int VietnamesePhonology::validToneIndex(const std::string &s) const {
     int pos;
     if (final.empty()) {
         pos = std::max<int>(static_cast<int>(vb.size()) - 2, 0);
-        if (vb == U"oa" || vb == U"oe" || vb == U"uy") {
+        if (modernStyle_) {
+            // Modern style keeps the tone on the second vowel for the open
+            // rhymes oa/oe/uy/ue/uo (oà, thuý, ...).
+            if (vb == U"oa" || vb == U"oe" || vb == U"uy" ||
+                vb == U"ue" || vb == U"uo") {
+                pos = 1;
+            }
+        } else if (vb == U"oa" || vb == U"oe" || vb == U"uy") {
+            // Standard style puts it on the first vowel (òa, thúy, ...).
             pos = 0;
         }
     } else {
@@ -478,7 +486,17 @@ std::string VietnamesePhonology::transformTone(const std::string &s, int tone) c
     if (tone < 1 || tone > 5) return s;
 
     auto no = fromUtf8(stripTone(s));
-    int idx = validToneIndex(toUtf8(no));
+    int idx;
+    if (freeMarking_) {
+        idx = validToneIndex(toUtf8(no));
+    } else {
+        // Without free tone marking bamboo only accepts a tone while the last
+        // typed key is a vowel, and marks exactly that character.
+        if (no.empty() || !plain.count(bare32({no.back()}).front())) {
+            return s;
+        }
+        idx = static_cast<int>(no.size()) - 1;
+    }
 
     if (idx < 0 || idx >= static_cast<int>(no.size()) || !plain.count(bare32({no[idx]}).front())) {
         return s;
@@ -494,6 +512,12 @@ std::string VietnamesePhonology::transformTone(const std::string &s, int tone) c
 std::string VietnamesePhonology::placeTone(const std::string &s, int tone) const {
     return restoreCase(s, transformTone(unicode::lower(s), tone));
 }
+
+bool VietnamesePhonology::lastCharIsVowel(const std::string &s) const {
+    auto cs = fromUtf8(unicode::lower(s));
+    return !cs.empty() && plain.count(bare32({cs.back()}).front());
+}
+
 
 std::string VietnamesePhonology::transformMark(const std::string &s, int mark) const {
     if (mark < 1 || mark > 4) return s;

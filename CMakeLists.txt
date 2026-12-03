@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(fcitx5-vipy VERSION 1.0.1 LANGUAGES CXX)
+project(fcitx5-vipy VERSION 1.2.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +51,35 @@ if(BUILD_TESTING)
             VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
     target_link_libraries(vipy-vietnamese-regression PRIVATE ICU::uc ICU::i18n)
     add_test(NAME vipy-vietnamese-regression COMMAND vipy-vietnamese-regression)
+
+    add_executable(vipy-config-regression tests/vipy_config_test.cpp)
+    target_include_directories(vipy-config-regression PRIVATE src)
+    target_link_libraries(vipy-config-regression PRIVATE
+            Fcitx5::Core Fcitx5::Utils)
+    add_test(NAME vipy-config-regression COMMAND vipy-config-regression)
+
+    add_executable(vipy-charset-regression
+            tests/output_charset_test.cpp
+            src/vietnamese/output_charset.cpp)
+    target_include_directories(vipy-charset-regression PRIVATE src)
+    target_link_libraries(vipy-charset-regression PRIVATE ICU::uc ICU::i18n)
+    add_test(NAME vipy-charset-regression COMMAND vipy-charset-regression)
+
+    add_executable(vipy-bamboo-parity-regression
+            tests/bamboo_parity_test.cpp
+            src/vietnamese/vietnamese_phonology.cpp
+            src/vietnamese/input_schema.cpp
+            src/vietnamese/syllable_dict.cpp
+            src/vietnamese/macro.cpp
+            src/vietnamese/vietnamese_input_method.cpp)
+    target_include_directories(vipy-bamboo-parity-regression PRIVATE src)
+    target_compile_definitions(vipy-bamboo-parity-regression PRIVATE
+            VIPY_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
+            VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
+    target_link_libraries(vipy-bamboo-parity-regression PRIVATE ICU::uc ICU::i18n)
+    add_test(NAME vipy-bamboo-parity-regression
+            COMMAND vipy-bamboo-parity-regression)
 
     add_executable(vipy-dictionary-path-regression
             tests/dictionary_path_regression.cpp

@@ -337,6 +337,77 @@ int main() {
     type(decomposeEngine, "ieeuc");
     assert(decomposeEngine.commitText() == decomposeEngine.preedit()); // tắt -> giữ "ieeuc"
 
+    // --- modernStyle: dấu thanh trên nguyên âm thứ hai cho vần mở oa/oe/uy ---
+    {
+        VietnameseInputMethod standard; // ModernStyle=false (mặc định)
+        assert(type(standard, "hoas") == "hóa");
+        standard.reset();
+        assert(type(standard, "thuys") == "thúy");
+        standard.reset();
+
+        VietnameseInputMethod modern;
+        modern.setConfig("enable_modern_style", true);
+        assert(type(modern, "hoas") == "hoá");
+        modern.reset();
+        assert(type(modern, "thuys") == "thuý");
+        modern.reset();
+
+        VietnamesePhonology styled;
+        styled.setModernStyle(true);
+        assert(styled.placeTone("hoa", 1) == "hoá");
+        assert(styled.placeTone("thuy", 1) == "thuý");
+        styled.setModernStyle(false);
+        assert(styled.placeTone("hoa", 1) == "hóa");
+    }
+
+    // --- freeMarking: tắt -> dấu chỉ đặt khi phím cuối là nguyên âm ---
+    {
+        VietnameseInputMethod free; // mặc định bật
+        assert(type(free, "hoas") == "hóa");
+        free.reset();
+
+        VietnameseInputMethod strict;
+        strict.setConfig("enable_free_marking", false);
+        assert(type(strict, "hoas") == "hoá"); // dấu lên nguyên âm vừa gõ
+        strict.reset();
+        // Phím cuối là phụ âm: dấu không áp dụng, phím thành literal.
+        assert(type(strict, "tieengs") == "tiêngs");
+        strict.reset();
+
+        VietnamesePhonology phonology;
+        phonology.setFreeMarking(false);
+        assert(phonology.placeTone("hoa", 1) == "hoá");
+        assert(phonology.placeTone("tieng", 1) == "tieng");
+    }
+
+    // --- autoNonVnRestore: tắt -> không xả raw keystroke cho từ sai ---
+    {
+        VietnameseInputMethod restoreOff;
+        restoreOff.setConfig("enable_auto_decompose", false);
+        restoreOff.setConfig("enable_spell_check", true);
+        restoreOff.setConfig("enable_auto_non_vn_restore", false);
+        assert(type(restoreOff, "tieengx") == "tiễng");
+        assert(restoreOff.commitText() == restoreOff.preedit());
+
+        VietnameseInputMethod restoreOn; // mặc định bật: giữ hành vi cũ
+        restoreOn.setConfig("enable_auto_decompose", false);
+        restoreOn.setConfig("enable_spell_check", true);
+        assert(type(restoreOn, "tieengx") == "tiễng");
+        assert(restoreOn.commitText() == "tieengx");
+    }
+
+    // --- autoNonVnRestore với autoDecompose=true (hồi quy mặc định N050) ---
+    {
+        VietnameseInputMethod defaultEngine;
+        assert(type(defaultEngine, "tieengx") == "tiễng");
+        assert(defaultEngine.commitText() == "tieengx");
+
+        VietnameseInputMethod restoreOff;
+        restoreOff.setConfig("enable_auto_non_vn_restore", false);
+        assert(type(restoreOff, "tieengx") == "tiễng");
+        assert(restoreOff.commitText() == restoreOff.preedit());
+    }
+
     // --- BackSpace: xóa 1 ký tự hiển thị cuối, KHÔNG "undo" từng thao tác gõ dấu ---
     VietnameseInputMethod bsEngine;
     assert(type(bsEngine, "tieensfjs") == "tiến");

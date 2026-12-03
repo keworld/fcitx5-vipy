@@ -3,7 +3,7 @@
 
 namespace vipy {
 
-enum class InputMethod { Telex, Vni };
+enum class InputMethod { Telex, Vni, Custom };
 
 } // namespace vipy
 

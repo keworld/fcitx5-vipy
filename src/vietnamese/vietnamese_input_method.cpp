@@ -59,11 +59,32 @@ VietnameseInputMethod::VietnameseInputMethod(InputMethod method,
 }
 
 void VietnameseInputMethod::setInputMethod(InputMethod method) {
-    if (method == InputMethod::Vni)
-        schema_ = std::make_unique<VNISchema>();
-    else
-        schema_ = std::make_unique<TelexSchema>(loneW_);
+    method_ = method;
+    rebuildSchema();
     reset();
+}
+
+void VietnameseInputMethod::rebuildSchema() {
+    switch (method_) {
+    case InputMethod::Vni:
+        schema_ = std::make_unique<VNISchema>();
+        break;
+    case InputMethod::Custom:
+        schema_ = std::make_unique<CustomSchema>(customKeymap_);
+        break;
+    case InputMethod::Telex:
+    default:
+        schema_ = std::make_unique<TelexSchema>(loneW_);
+        break;
+    }
+}
+
+void VietnameseInputMethod::setCustomKeymap(
+    const std::vector<std::pair<std::string, std::string>> &keymap) {
+    customKeymap_ = keymap;
+    if (method_ == InputMethod::Custom) {
+        rebuildSchema();
+    }
 }
 
 void VietnameseInputMethod::loadMacrosChecked() {
@@ -88,6 +109,18 @@ void VietnameseInputMethod::setConfig(const std::string &key, bool value) {
         macroEnabled_ = value;
     else if (key == config_keys::enableAutoDecompose)
         autoDecompose_ = value;
+    else if (key == config_keys::enableModernStyle) {
+        modernStyle_ = value;
+        phon_.setModernStyle(value);
+    }
+    else if (key == config_keys::enableFreeMarking) {
+        freeMarking_ = value;
+        phon_.setFreeMarking(value);
+    }
+    else if (key == config_keys::enableAutoNonVnRestore)
+        autoNonVnRestore_ = value;
+    else if (key == config_keys::enableCapitalizeMacro)
+        capitalizeMacro_ = value;
 
     if (key == config_keys::enableMacro && value)
         loadMacrosChecked();
@@ -110,6 +143,18 @@ void VietnameseInputMethod::reset() {
     appendPos_.clear();
     allMarks_.clear();
     lonePending_ = false;
+}
+
+void VietnameseInputMethod::restoreKeyStroke() {
+    if (base_.empty() && literal_.empty()) {
+        return;
+    }
+    base_.clear();
+    literal_ = raw_;
+    appendPos_.clear();
+    allMarks_.clear();
+    lonePending_ = false;
+    sync();
 }
 
 void VietnameseInputMethod::sync() {
@@ -300,6 +345,14 @@ VietnameseInputMethod::processKey(const std::string &key) {
                 break;
             }
             case ActionType::Tone: {
+                if (!freeMarking_ && !phon_.lastCharIsVowel(word)) {
+                    // Bamboo without free tone marking only accepts a tone
+                    // when the last appended key is a vowel; otherwise the
+                    // key falls back to a literal character.
+                    literal = key;
+                    action = ActionType::None;
+                    break;
+                }
                 const std::string oldWord = word;
                 word = phon_.placeTone(word, a.value);
                 int cp = lastChangedCp(oldWord, word);
@@ -347,15 +400,18 @@ std::string VietnameseInputMethod::commitText() const {
     if (autoDecompose_ && invalid) {
         //Chỉ xả dấu nếu text thực sự có dấu/thanh điệu để xả.
         std::string bareText = phon_.bare(text);
-        text = (bareText == text) ? text : fallback;
-    } else if (spellCheck_ && invalid)
+        if (bareText != text && autoNonVnRestore_) {
+            text = fallback;
+        }
+    } else if (spellCheck_ && invalid && autoNonVnRestore_) {
         text = fallback;
+    }
 
     // Áp dụng macro
-    text = applyMacro(text, macros_, macroEnabled_);
+    text = applyMacro(text, macros_, macroEnabled_, capitalizeMacro_);
 
     if (text == preedit_ && raw_ != preedit_ && macroEnabled_) {
-        auto m = applyMacro(raw_, macros_, true);
+        auto m = applyMacro(raw_, macros_, true, capitalizeMacro_);
         if (m != raw_)
             text = m;
     }

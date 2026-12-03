@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace vipy::vietnamese {
@@ -19,25 +20,35 @@ public:
                                    std::string_view userConfigDir = {});
     void setInputMethod(InputMethod);
     void setConfig(const std::string &, bool);
+    void setCustomKeymap(
+        const std::vector<std::pair<std::string, std::string>> &);
     void setMacroFile(const std::string &);
     ProcessResult processKey(const std::string &);
     std::string commitText() const;
+    // Restores the current word to the literal keystrokes that produced it,
+    // mirroring bamboo's "restore key stroke" action.
+    void restoreKeyStroke();
     void reset();
     std::string commitAndReset();
     const std::string &preedit() const { return preedit_; }
 private:
     void loadMacrosChecked();
     void sync();
+    void rebuildSchema();
     ProcessResult result(bool consumed=false, std::string commit={}) const;
     // Xóa codepoint cuối cùng của base_ khỏi raw_ theo đúng
     // các phím đã tạo ra nó (định nghĩa trong .cpp).
     void removeLastCpRaw();
     std::unique_ptr<InputSchema> schema_;
+    InputMethod method_ = InputMethod::Telex;
+    std::vector<std::pair<std::string, std::string>> customKeymap_;
     VietnamesePhonology phon_;
     SyllableDict &dict_;
     std::unordered_map<std::string,std::string> macros_;
     std::string macroFile_;
     bool loneW_=true, spellCheck_=true, macroEnabled_=true, autoDecompose_=true;
+    bool modernStyle_=false, freeMarking_=true, autoNonVnRestore_=true;
+    bool capitalizeMacro_=true;
     std::string base_,literal_,preedit_,raw_;
     bool lonePending_=false;
     // raw_ luôn đồng bộ với preedit để BackSpace chỉ xóa đúng các phím

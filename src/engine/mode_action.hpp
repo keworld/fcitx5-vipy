@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 
 namespace vipy::fcitx_wrapper {
 
@@ -16,9 +17,11 @@ public:
     std::string icon(fcitx::InputContext *) const override;
     bool isChecked(fcitx::InputContext *) const override;
     void activate(fcitx::InputContext *ic) override;
+    void setIconName(std::string icon) { icon_ = std::move(icon); }
 
 private:
     std::string text_;
+    std::string icon_ = "fcitx-vipy";
     std::function<bool()> checked_;
     std::function<void(fcitx::InputContext *)> activate_;
 };
@@ -31,9 +34,17 @@ public:
     std::string icon(fcitx::InputContext *) const override;
     bool isChecked(fcitx::InputContext *) const override;
     void activate(fcitx::InputContext *) override;
+    void setIconName(std::string icon) { icon_ = std::move(icon); }
+    void setShortTexts(std::string enabled, std::string disabled) {
+        enabledText_ = std::move(enabled);
+        disabledText_ = std::move(disabled);
+    }
 
 private:
     std::string text_;
+    std::string icon_ = "fcitx-vipy";
+    std::string enabledText_;
+    std::string disabledText_;
     std::function<bool()> checked_;
     std::function<void()> toggle_;
 };
