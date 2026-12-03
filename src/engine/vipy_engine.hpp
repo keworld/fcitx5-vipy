@@ -14,7 +14,7 @@
 
 namespace vipy::fcitx_wrapper {
 
-class VietnameseInputMethodEngine final : public fcitx::InputMethodEngineV2 {
+class VietnameseInputMethodEngine final : public fcitx::InputMethodEngineV3 {
 public:
     explicit VietnameseInputMethodEngine(fcitx::Instance *instance);
 
@@ -33,6 +33,8 @@ public:
                fcitx::InputContextEvent &event) override;
     void keyEvent(const fcitx::InputMethodEntry &,
                   fcitx::KeyEvent &event) override;
+    void invokeActionImpl(const fcitx::InputMethodEntry &,
+                          fcitx::InvokeActionEvent &event) override;
 
 private:
     void setupActions();

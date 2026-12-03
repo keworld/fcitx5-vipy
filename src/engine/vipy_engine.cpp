@@ -172,6 +172,13 @@ void VietnameseInputMethodEngine::keyEvent(const fcitx::InputMethodEntry &,
     }
 }
 
+void VietnameseInputMethodEngine::invokeActionImpl(
+    const fcitx::InputMethodEntry &, fcitx::InvokeActionEvent &) {
+    // V3 exists for candidate/action integration. Vipy intentionally has no
+    // candidate UI (same observable behaviour as fcitx5-bamboo): ignore
+    // invoke-action events instead of committing or filtering them.
+}
+
 void VietnameseInputMethodEngine::switchMode(InputMethod mode,
                                              fcitx::InputContext *ic) {
     if (*config_.inputMethod == mode) {
