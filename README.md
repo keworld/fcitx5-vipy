@@ -90,7 +90,7 @@ Các khóa cũ (`InputMethod`, `EnableLoneW`, `EnableSpellCheck`,
 | Enable automatic decomposition | `EnableAutoDecompose` | bật | Tự tách ký tự có dấu khi cần. |
 | Use oà, uý (instead of òa, úy) | `ModernStyle` | tắt | Đặt dấu kiểu mới. |
 | Allow type with more freedom | `FreeMarking` | bật | Cho phép gõ dấu tự do hơn. |
-| Auto restore keys with invalid words | `AutoNonVnRestore` | bật | Từ không hợp lệ được trả về đúng phím đã gõ. |
+| Auto restore keys with invalid words | `AutoNonVnRestore` | bật | Từ không hợp lệ được trả về đúng phím đã gõ; tắt thì giữ nguyên chữ đã biến đổi. |
 | Output charset | `OutputCharset` | `Unicode` | Một trong 7 bảng mã bên dưới. |
 | Underline the preedit text | `DisplayUnderline` | bật | Gạch chân chữ đang gõ (khi client hỗ trợ preedit). |
 | Capitalize macro | `CapitalizeMacro` | bật | Từ khóa macro toàn thường/toàn HOA sẽ đổi macro theo. |
