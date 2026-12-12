@@ -166,6 +166,22 @@ int main() {
         telexOet.reset();
         assert(type(telexOet, "khoest") == "khoét");
     }
+
+    // Bugfix: "uê" + phụ âm cuối hiếm ("khuếch", "nguệch", "huênh", "tuềnh").
+    assert(phon.isValidShape("khuếch"));
+    assert(phon.isValidShape("nguệch"));
+    assert(phon.isValidShape("huênh"));
+    assert(phon.isValidShape("tuềnh"));
+    {
+        VietnameseInputMethod telexUe;
+        assert(type(telexUe, "khueechs") == "khuếch");
+        telexUe.reset();
+        assert(type(telexUe, "ngueechj") == "nguệch");
+        telexUe.reset();
+        assert(type(telexUe, "hueenh") == "huênh");
+        telexUe.reset();
+        assert(type(telexUe, "tueenhf") == "tuềnh");
+    }
     assert(phon.isValidShape(vipy::unicode::toUtf8(
         vipy::unicode::nfd("đường"))));
     assert(phon.isValidShape(vipy::unicode::toUtf8(

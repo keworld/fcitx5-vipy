@@ -217,12 +217,13 @@ bool isRhymePrefixBare(std::u32string_view s) {
         const auto final = s.substr(i);
         // "oe" behaves like oa/ua/uy as a two-vowel nucleus that can take a final
         // consonant (toét, khoét, loét...), so it must be accepted here.
+        // "ue" (uê) also takes finals in rare words: khuếch, nguệch, huênh, tuềnh.
         const bool nucleusOk = isVowelBare(vowel)
             ? (vowel.size() == 1 || vowel == U"ie" ||
                vowel == U"uo" || vowel == U"oa" ||
                vowel == U"oe" || vowel == U"ua" ||
-               vowel == U"uy" || vowel == U"uye" ||
-               vowel == U"ye")
+               vowel == U"ue" || vowel == U"uy" ||
+               vowel == U"uye" || vowel == U"ye")
             : isNucleusPrefixBare(vowel);
         if (nucleusOk &&
             std::any_of(finals.begin(), finals.end(),
