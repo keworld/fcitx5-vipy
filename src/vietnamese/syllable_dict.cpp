@@ -10,12 +10,32 @@
 
 namespace vipy::vietnamese {
 
-SyllableDict &SyllableDict::instance(std::string_view userConfigDir) {
-    static SyllableDict d(userConfigDir);
+namespace {
+
+std::string normalizeConfigDir(std::string_view configDir) {
+    if (configDir.empty()) {
+        return {};
+    }
+    return std::filesystem::path(configDir).lexically_normal().string();
+}
+
+} // namespace
+
+SyllableDict &SyllableDict::sharedInstance(std::string_view initialUserConfigDir) {
+    static SyllableDict d(initialUserConfigDir);
+    const std::string requested = normalizeConfigDir(initialUserConfigDir);
+    const std::string initial = [&] {
+        std::scoped_lock lock(d.statusMutex_);
+        return d.status_.initialConfigDir;
+    }();
+    if (!requested.empty() && requested != initial) {
+        d.recordIgnoredConfigDir(initialUserConfigDir);
+    }
     return d;
 }
 
 SyllableDict::SyllableDict(std::string_view userConfigDir) {
+    status_.initialConfigDir = normalizeConfigDir(userConfigDir);
     load(userConfigDir);
 }
 
@@ -63,8 +83,11 @@ std::vector<std::filesystem::path> dictCandidates(std::string_view userConfigDir
 } // namespace
 
 void SyllableDict::load(std::string_view userConfigDir) {
+    DictLoadStatus status;
+    status.initialConfigDir = normalizeConfigDir(userConfigDir);
+
     for (const auto &path : dictCandidates(userConfigDir)) {
-        status_.triedPaths.push_back(path.string());
+        status.triedPaths.push_back(path.string());
         std::ifstream f(path);
         if (!f) continue;
 
@@ -88,15 +111,36 @@ void SyllableDict::load(std::string_view userConfigDir) {
                 words_.insert(line);
             }
         }
-        status_.loaded = true;
-        status_.loadedPath = path.string();
-        status_.wordCount = words_.size();
+        status.loaded = true;
+        status.loadedPath = path.string();
+        status.wordCount = words_.size();
         break; // Chỉ đọc file từ candidate đầu tiên hợp lệ
     }
 
     for (const auto &w : words_) {
         toneStrippedWords_.insert(tone_tables::stripToneNfc(w));
     }
+
+    std::scoped_lock lock(statusMutex_);
+    status.ignoredDifferentConfigDir = status_.ignoredDifferentConfigDir;
+    status.ignoredConfigDir = status_.ignoredConfigDir;
+    status_ = std::move(status);
+}
+
+DictLoadStatus SyllableDict::loadStatus() const {
+    std::scoped_lock lock(statusMutex_);
+    return status_;
+}
+
+void SyllableDict::recordIgnoredConfigDir(std::string_view configDir) {
+    const std::string ignored = normalizeConfigDir(configDir);
+    std::scoped_lock lock(statusMutex_);
+    if (ignored.empty() || ignored == status_.initialConfigDir ||
+        status_.ignoredDifferentConfigDir) {
+        return;
+    }
+    status_.ignoredDifferentConfigDir = true;
+    status_.ignoredConfigDir = ignored;
 }
 
 bool SyllableDict::isValidWord(const std::string &s) const {

@@ -12,9 +12,10 @@ using vipy::vietnamese::SyllableDict;
 int main(int argc, char **argv) {
     if (argc != 2 || (std::string(argv[1]) != "xdg" &&
                       std::string(argv[1]) != "home" &&
-                      std::string(argv[1]) != "missing")) {
-        std::cerr
-            << "Usage: vipy-dictionary-path-regression <xdg|home|missing>\n";
+                      std::string(argv[1]) != "missing" &&
+                      std::string(argv[1]) != "shared-instance")) {
+        std::cerr << "Usage: vipy-dictionary-path-regression "
+                     "<xdg|home|missing|shared-instance>\n";
         return 2;
     }
 
@@ -66,7 +67,32 @@ int main(int argc, char **argv) {
         return 2;
     }
 
-    const auto &dict = SyllableDict::instance();
+    if (mode == "shared-instance") {
+        const auto &first = SyllableDict::sharedInstance(config.string());
+        const auto &second = SyllableDict::sharedInstance((root / "other-config").string());
+        const auto status = second.loadStatus();
+        const bool validResult =
+            &first == &second && first.available() && first.isValidWord("zoqcustom") &&
+            !first.isValidWord("sạc") &&
+            status.ignoredDifferentConfigDir &&
+            status.initialConfigDir == std::filesystem::path(config.string()).lexically_normal().string() &&
+            status.ignoredConfigDir == std::filesystem::path((root / "other-config").string()).lexically_normal().string();
+
+        std::error_code error;
+        std::filesystem::remove_all(root, error);
+        if (error) {
+            std::cerr << "Cannot remove isolated dictionary test directory: "
+                      << error.message() << '\n';
+            return 2;
+        }
+        if (!validResult) {
+            std::cerr << "Shared dictionary instance behavior did not match\n";
+            return 1;
+        }
+        return 0;
+    }
+
+    const auto &dict = SyllableDict::sharedInstance();
     const bool validResult =
         mode == "missing"
             ? !dict.available() && dict.isValidWord("notindict")

@@ -101,6 +101,8 @@ if(BUILD_TESTING)
             COMMAND vipy-dictionary-path-regression home)
     add_test(NAME vipy-dictionary-missing
             COMMAND vipy-dictionary-path-regression missing)
+    add_test(NAME vipy-dictionary-shared-instance
+            COMMAND vipy-dictionary-path-regression shared-instance)
 endif()
 
 if(VIPY_BUILD_BENCHMARKS)

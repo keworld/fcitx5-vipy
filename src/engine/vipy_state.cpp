@@ -103,7 +103,8 @@ VipyState::VipyState(VipyConfig *config, const VipyCustomKeymap *customKeymap,
 
     static std::once_flag dictionaryWarning;
     std::call_once(dictionaryWarning, [] {
-        const auto &status = vietnamese::SyllableDict::instance().loadStatus();
+        const auto &dict = vietnamese::SyllableDict::sharedInstance();
+        const auto status = dict.loadStatus();
         if (!status.loaded) {
             std::string tried;
             for (size_t i = 0; i < status.triedPaths.size(); ++i) {
@@ -123,12 +124,19 @@ VipyState::VipyState(VipyConfig *config, const VipyCustomKeymap *customKeymap,
                          << status.loadedPath
                          << " but it contains no usable words; spell checking will "
                             "accept all words";
-            return;
+        } else {
+            FCITX_INFO() << "Vipy loaded Vietnamese spelling dictionary from "
+                         << status.loadedPath << " (" << status.wordCount
+                         << " words)";
         }
 
-        FCITX_INFO() << "Vipy loaded Vietnamese spelling dictionary from "
-                     << status.loadedPath << " (" << status.wordCount
-                     << " words)";
+        if (status.ignoredDifferentConfigDir) {
+            FCITX_WARN() << "Vipy ignored a different dictionary config dir '"
+                         << status.ignoredConfigDir
+                         << "' because the process-wide dictionary was already "
+                            "initialized with '"
+                         << status.initialConfigDir << "'";
+        }
     });
     syncConfig();
 }
