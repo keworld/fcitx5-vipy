@@ -16,13 +16,6 @@ namespace {
 
 int failures = 0;
 
-void check(bool condition, const char *message) {
-    if (!condition) {
-        std::cerr << "FAIL: " << message << '\n';
-        ++failures;
-    }
-}
-
 void checkEqual(const std::string &actual, const std::string &expected,
                 const char *message) {
     if (actual != expected) {
