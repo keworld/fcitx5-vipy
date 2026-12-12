@@ -891,6 +891,52 @@ Ne6us thuật toán không phan biệt được tưừ ngoại ngư~ và tưừ 
     // hành vi để phát hiện hồi quy về sau; các "lỗi gõ" lộ ra trong snapshot
     // là đầu vào cho việc sửa engine ở giai đoạn sau, không sửa tại đây.
     //
+    // B-006: restore sau backspace/literal vẫn trả về raw keys đã gõ (ghi lại hành vi hiện tại).
+    {
+        VietnameseInputMethod engine;
+        assert(type(engine, "tieensfjs") == "tiến");
+        engine.processKey("BackSpace");
+        assert(engine.preedit() == "tiế");
+        engine.restoreKeyStroke();
+        assert(engine.preedit() == "tieensfjs");
+        assert(engine.commitText() == "tieensfjs");
+
+        engine.reset();
+        assert(type(engine, "tieengx") == "tiêngx");
+        engine.restoreKeyStroke();
+        assert(engine.preedit() == "tieengx");
+        assert(engine.commitText() == "tieengx");
+    }
+
+    // B-006: custom keymap được cài trước khi chuyển sang Custom; chuyển mode phải dùng schema tương ứng.
+    {
+        VietnameseInputMethod engine(InputMethod::Telex);
+        engine.setCustomKeymap({
+            {"s", "DauSac"},
+            {"f", "DauHuyen"},
+            {"a", "A_Â"},
+            {"d", "D_Đ"},
+        });
+        assert(type(engine, "aas") == "áá"); // Telex không dùng custom keymap này
+        engine.reset();
+        engine.setInputMethod(InputMethod::Custom);
+        assert(type(engine, "aas") == "ấ");
+        engine.reset();
+        engine.setInputMethod(InputMethod::Vni);
+        assert(type(engine, "a61") == "ấ");
+    }
+
+    // B-006: commitAndReset giữ hành vi commit hiện tại và dọn state.
+    {
+        VietnameseInputMethod engine;
+        assert(type(engine, "vieejt") == "việt");
+        const std::string committed = engine.commitAndReset();
+        assert(committed == "việt");
+        assert(engine.preedit().empty());
+        assert(engine.commitText().empty());
+        assert(type(engine, "as") == "á");
+    }
+
     // Snapshot được tái sinh cùng bản sửa "ươ": các từ gõ dạng ĐẦY ĐỦ
     // (Telex `uwow`, VNI `u7o7`) nay ra đúng chữ có dấu — `dduwowcj`→được,
     // `ngu7o7i2`→người, `nuo7c1`→nước, `đuo7c5`→được, `truo7c1`→trước,
