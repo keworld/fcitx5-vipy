@@ -34,9 +34,11 @@ namespace {
         if (prefix + suffix >= oldWord.size())
             return -1;
         int count = 0;
-        for (size_t i = 0; i + suffix < oldWord.size(); ++i)
-            if ((oldWord[i] & 0xC0) != 0x80)
+        for (size_t i = 0; i + suffix < oldWord.size(); ++i) {
+            const auto byte = static_cast<unsigned char>(oldWord[i]);
+            if ((byte & 0xC0U) != 0x80U)
                 ++count;
+        }
         return count - 1;
     }
 }
