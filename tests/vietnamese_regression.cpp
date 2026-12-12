@@ -160,6 +160,47 @@ int main() {
     assert(!phon.isValidShape(vipy::unicode::toUtf8(
         vipy::unicode::nfd("iêuc"))));
 
+    // B-005: ghi lại hành vi hiện tại của các API phonology public ít được gọi trực tiếp.
+    assert(phon.isOnsetPrefix("ng"));
+    assert(phon.isOnsetPrefix("ngh"));
+    assert(!phon.isOnsetPrefix("a"));
+    assert(phon.isRhymePrefix("ươ"));
+    assert(phon.isRhymePrefix("ieng"));
+    assert(!phon.isRhymePrefix("zz"));
+
+    assert(phon.lastCharIsVowel("a"));
+    assert(phon.lastCharIsVowel("á"));
+    assert(!phon.lastCharIsVowel("ng"));
+    assert(!phon.lastCharIsVowel(""));
+
+    {
+        const auto marks = phon.wordMark("đường");
+        assert(std::find(marks.begin(), marks.end(), 3) != marks.end());
+        assert(std::find(marks.begin(), marks.end(), 4) != marks.end());
+    }
+    {
+        const auto marks = phon.wordMark("a");
+        assert(marks.size() == 1 && marks[0] == 0);
+    }
+
+    assert(phon.stripMark("đường", 4) == "dường");
+    assert(phon.stripMark("ă", 1) == "a");
+    assert(phon.stripMark("â", 2) == "a");
+    assert(phon.stripMark("ơ", 3) == "o");
+
+    // markPosition: hiện trả về chỉ số sau khi placeMark đổi ký tự; với mark không áp dụng trả -1.
+    // Ghi lại hành vi hiện tại (kể cả trường hợp đáng ngờ) để tránh đổi ngầm.
+    assert(phon.markPosition("a", 1) == -1);
+    assert(phon.markPosition("d", 4) == 0);
+    assert(phon.markPosition("a", 5) == -1);
+
+    // hasVowel/canPlaceMark: ghi lại hành vi hiện tại.
+    assert(!phon.hasVowel("Đ"));
+    assert(!phon.hasVowel("đ"));
+    assert(phon.hasVowel("A"));
+    assert(phon.canPlaceMark("A", 1));
+    assert(phon.canPlaceMark(vipy::unicode::toUtf8(vipy::unicode::nfd("â")), 2));
+
     assert(phon.canGrow("p"));
     assert(phon.canGrow("ph"));
     assert(!phon.canGrow("pa"));
