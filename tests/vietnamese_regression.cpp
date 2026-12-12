@@ -101,12 +101,18 @@ static void assertCanGrowDifferential(const VietnamesePhonology &phon) {
     };
     enumerate(enumerate, 4);
 
-    for (const std::string &input : {
-             std::string("nghiêung"), std::string("NGHIÊNG"),
-             vipy::unicode::toUtf8(vipy::unicode::nfd("nghiêng")),
-             std::string("nghiêungxthij"), std::string("đường"),
-             vipy::unicode::toUtf8(vipy::unicode::nfd("đường"))}) {
-        assert(phon.canGrow(input) == referenceCanGrow(phon, input));
+    const std::string canGrowCases[] = {
+        "nghiêung", "NGHIÊNG",
+        vipy::unicode::toUtf8(vipy::unicode::nfd("nghiêng")),
+        "nghiêungxthij", "đường",
+        vipy::unicode::toUtf8(vipy::unicode::nfd("đường"))};
+    for (const std::string &caseInput : canGrowCases) {
+        const bool actual = phon.canGrow(caseInput);
+        const bool expected = referenceCanGrow(phon, caseInput);
+        if (actual != expected) {
+            std::cerr << "canGrow mismatch: " << caseInput << '\n';
+        }
+        assert(actual == expected);
     }
 }
 
@@ -231,9 +237,10 @@ int main() {
             {"huwowngs", "hướng"}, {"ruwowju", "rượu"}, {"vuwofjn", "vượn"},
             {"xuwowng", "xương"}, {"nguwowif", "người"},
         };
-        for (const UoCase &c : telexUo) {
+        for (const auto &uoCase : telexUo) {
             VietnameseInputMethod engine;
-            assert(type(engine, c.keys) == c.expected);
+            const std::string got = type(engine, uoCase.keys);
+            assert(got == uoCase.expected);
             engine.reset();
         }
 
@@ -244,9 +251,10 @@ int main() {
             {"d9u7o7c5", "được"}, {"hu7o7ng1", "hướng"}, {"ru7o7u5", "rượu"},
             {"ngu7o7i2", "người"}, {"tu7o7i1", "tưới"}, {"xu7o7ng", "xương"},
         };
-        for (const UoCase &c : vniUo) {
+        for (const auto &uoCase : vniUo) {
             VietnameseInputMethod engine(InputMethod::Vni);
-            assert(type(engine, c.keys) == c.expected);
+            const std::string got = type(engine, uoCase.keys);
+            assert(got == uoCase.expected);
             engine.reset();
         }
 
@@ -430,9 +438,9 @@ int main() {
 
     // --- P013: mọi phím đặc biệt phải dispatch y hệt sau khi chặn theo độ dài ---
     // Nhóm phím điều hướng + Tab: commit nội dung đang compose rồi trả tiếp.
-    for (const std::string &key : {"Left", "Up", "Right", "Down", "Home",
-                                   "End", "PageUp", "PageDown", "Delete",
-                                   "Tab"}) {
+    for (const char *key : {"Left", "Up", "Right", "Down", "Home",
+                             "End", "PageUp", "PageDown", "Delete",
+                             "Tab"}) {
         VietnameseInputMethod engine;
         assert(type(engine, "tieeng") == "tiêng");
         const auto r = engine.processKey(key);
@@ -460,7 +468,7 @@ int main() {
     }
 
     // Return / Space: commit rồi trả tiếp.
-    for (const std::string &key : {"Return", "Space"}) {
+    for (const char *key : {"Return", "Space"}) {
         VietnameseInputMethod engine;
         assert(type(engine, "tieeng") == "tiêng");
         const auto r = engine.processKey(key);
@@ -546,7 +554,7 @@ int main() {
 
     // --- normalize / lower / upper: fast path ASCII phải khớp ICU ---
     {
-        const auto icuNormalize = [](const std::string &value, bool nfd) {
+        [[maybe_unused]] const auto icuNormalize = [](const std::string &value, bool nfd) {
             UErrorCode status = U_ZERO_ERROR;
             const auto *normalizer = nfd ? icu::Normalizer2::getNFDInstance(status)
                                          : icu::Normalizer2::getNFCInstance(status);
@@ -554,7 +562,7 @@ int main() {
             normalizer->normalize(input, output, status);
             return vipy::unicode::fromUnicode(output);
         };
-        const auto icuCase = [](const std::string &value, bool toUpper) {
+        [[maybe_unused]] const auto icuCase = [](const std::string &value, bool toUpper) {
             icu::UnicodeString text = icu::UnicodeString::fromUTF8(value);
             if (toUpper) {
                 text.toUpper();

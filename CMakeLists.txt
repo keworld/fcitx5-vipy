@@ -50,12 +50,14 @@ if(BUILD_TESTING)
             VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
             VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
     target_link_libraries(vipy-vietnamese-regression PRIVATE ICU::uc ICU::i18n)
+    target_compile_options(vipy-vietnamese-regression PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
     add_test(NAME vipy-vietnamese-regression COMMAND vipy-vietnamese-regression)
 
     add_executable(vipy-config-regression tests/vipy_config_test.cpp)
     target_include_directories(vipy-config-regression PRIVATE src)
     target_link_libraries(vipy-config-regression PRIVATE
             Fcitx5::Core Fcitx5::Utils)
+    target_compile_options(vipy-config-regression PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
     add_test(NAME vipy-config-regression COMMAND vipy-config-regression)
 
     add_executable(vipy-charset-regression
@@ -63,6 +65,7 @@ if(BUILD_TESTING)
             src/vietnamese/output_charset.cpp)
     target_include_directories(vipy-charset-regression PRIVATE src)
     target_link_libraries(vipy-charset-regression PRIVATE ICU::uc ICU::i18n)
+    target_compile_options(vipy-charset-regression PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
     add_test(NAME vipy-charset-regression COMMAND vipy-charset-regression)
 
     add_executable(vipy-bamboo-parity-regression
@@ -78,6 +81,7 @@ if(BUILD_TESTING)
             VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
             VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
     target_link_libraries(vipy-bamboo-parity-regression PRIVATE ICU::uc ICU::i18n)
+    target_compile_options(vipy-bamboo-parity-regression PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
     add_test(NAME vipy-bamboo-parity-regression
             COMMAND vipy-bamboo-parity-regression)
 
@@ -90,6 +94,7 @@ if(BUILD_TESTING)
             VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
             VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
     target_link_libraries(vipy-dictionary-path-regression PRIVATE ICU::uc ICU::i18n)
+    target_compile_options(vipy-dictionary-path-regression PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
     add_test(NAME vipy-dictionary-xdg-path
             COMMAND vipy-dictionary-path-regression xdg)
     add_test(NAME vipy-dictionary-home-path
@@ -112,4 +117,5 @@ if(VIPY_BUILD_BENCHMARKS)
             VIPY_SOURCE_DATA_DIR="${CMAKE_SOURCE_DIR}/data"
             VIPY_SOURCE_DICT_DIR="${CMAKE_SOURCE_DIR}/data/dict")
     target_link_libraries(vipy-vietnamese-benchmark PRIVATE ICU::uc ICU::i18n)
+    target_compile_options(vipy-vietnamese-benchmark PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
 endif()

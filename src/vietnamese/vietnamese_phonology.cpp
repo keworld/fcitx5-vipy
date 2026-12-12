@@ -132,10 +132,10 @@ struct StaticTables {
         }
 
         // Giữ nguyên danh sách triple vowels như bản gốc
-        for (const U32 &v : {U"iêu", U"oai", U"oao", U"oay", U"oeo",
-                             U"uai", U"uay", U"uây", U"uôi", U"uyu",
-                             U"uyê", U"ươi", U"ươu", U"yêu"}) {
-            tripleVowelSet.insert(v);
+        for (const char32_t *v : {U"iêu", U"oai", U"oao", U"oay", U"oeo",
+                                  U"uai", U"uay", U"uây", U"uôi", U"uyu",
+                                  U"uyê", U"ươi", U"ươu", U"yêu"}) {
+            tripleVowelSet.emplace(v);
         }
     }
 };
@@ -448,7 +448,7 @@ int VietnamesePhonology::validToneIndex(const std::string &s) const {
     }
 
     auto vs = signedS.substr(onset.size(), vb.size());
-    int base = onset.size();
+    const int base = static_cast<int>(onset.size());
 
     if (onset.size() && onset.back() == U'q' && vb[0] == U'u') return base + 1;
     if (onset == U"gi" && vb[0] == U'i' && vb.size() > 1) return 1;
@@ -457,7 +457,7 @@ int VietnamesePhonology::validToneIndex(const std::string &s) const {
 
     for (size_t i = 0; i < vs.size(); ++i) {
         if (vs[i] == U'ă' || vs[i] == U'â' || vs[i] == U'ê' || vs[i] == U'ô' || vs[i] == U'ơ' || vs[i] == U'ư') {
-            return base + i;
+            return base + static_cast<int>(i);
         }
     }
 
@@ -673,7 +673,7 @@ int VietnamesePhonology::markPosition(const std::string &s, int mark) const {
     size_t min_size = std::min(a.size(), b.size());
     for (size_t i = 0; i < min_size; ++i) {
         if (a[i] != b[i]) {
-            return i;
+            return static_cast<int>(i);
         }
     }
     return -1;

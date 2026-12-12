@@ -75,7 +75,6 @@ int loadMacros(const std::string &path, std::unordered_map<std::string, std::str
     }
 
     int loaded = 0;
-    int lineNo = 0;
     std::string line;
 
     auto trim = [](std::string &s) {
@@ -85,7 +84,6 @@ int loadMacros(const std::string &path, std::unordered_map<std::string, std::str
     };
 
     while (std::getline(f, line)) {
-        ++lineNo;
         auto trimmed = line;
         auto first = trimmed.find_first_not_of(" \t");
 
@@ -107,15 +105,15 @@ int loadMacros(const std::string &path, std::unordered_map<std::string, std::str
                 }
                 replacement += row[i];
             }
-        } else if (auto p = line.find('\t'); p != std::string::npos) {
-            trigger = line.substr(0, p);
-            replacement = line.substr(p + 1);
-        } else if (auto p = line.find("=>"); p != std::string::npos) {
-            trigger = line.substr(0, p);
-            replacement = line.substr(p + 2);
-        } else if (auto p = line.find('='); p != std::string::npos) {
-            trigger = line.substr(0, p);
-            replacement = line.substr(p + 1);
+        } else if (auto tab = line.find('\t'); tab != std::string::npos) {
+            trigger = line.substr(0, tab);
+            replacement = line.substr(tab + 1);
+        } else if (auto arrow = line.find("=>"); arrow != std::string::npos) {
+            trigger = line.substr(0, arrow);
+            replacement = line.substr(arrow + 2);
+        } else if (auto eq = line.find('='); eq != std::string::npos) {
+            trigger = line.substr(0, eq);
+            replacement = line.substr(eq + 1);
         } else {
             continue;
         }

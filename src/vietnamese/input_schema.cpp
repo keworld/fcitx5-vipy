@@ -70,7 +70,6 @@ Action InputSchema::match(const std::string &base, const std::string &key) const
 
     // 2. Xử lý dấu mũ/râu (Mark)
     if (auto it = marks_.find(k); it != marks_.end()) {
-        int mark = it->second;
         auto bare = phon_.stripTone(base);
         auto baseMarks = phon_.wordMark(bare);
 

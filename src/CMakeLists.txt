@@ -51,6 +51,10 @@ target_link_libraries(vipy PRIVATE
         ${CMAKE_DL_LIBS}
 )
 
+set(VIPY_WARNING_OPTIONS -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+
+target_compile_options(vipy PRIVATE ${VIPY_WARNING_OPTIONS})
+
 # Loại bỏ tiền tố 'lib' mặc định để sinh ra vipy.so thay vì libvipy.so
 set_target_properties(vipy PROPERTIES PREFIX "")
 
