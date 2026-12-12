@@ -132,7 +132,8 @@ struct StaticTables {
         }
 
         // Giữ nguyên danh sách triple vowels như bản gốc
-        for (const char32_t *v : {U"iêu", U"oai", U"oao", U"oay", U"oeo",
+        // Bổ sung "oet" để nhận diện các từ như "toét", "khoét".
+        for (const char32_t *v : {U"iêu", U"oai", U"oao", U"oay", U"oeo", U"oet",
                                   U"uai", U"uay", U"uây", U"uôi", U"uyu",
                                   U"uyê", U"ươi", U"ươu", U"yêu"}) {
             tripleVowelSet.emplace(v);
@@ -214,11 +215,14 @@ bool isRhymePrefixBare(std::u32string_view s) {
     for (size_t i = 1; i < s.size(); ++i) {
         const auto vowel = s.substr(0, i);
         const auto final = s.substr(i);
+        // "oe" behaves like oa/ua/uy as a two-vowel nucleus that can take a final
+        // consonant (toét, khoét, loét...), so it must be accepted here.
         const bool nucleusOk = isVowelBare(vowel)
             ? (vowel.size() == 1 || vowel == U"ie" ||
                vowel == U"uo" || vowel == U"oa" ||
-               vowel == U"ua" || vowel == U"uy" ||
-               vowel == U"uye" || vowel == U"ye")
+               vowel == U"oe" || vowel == U"ua" ||
+               vowel == U"uy" || vowel == U"uye" ||
+               vowel == U"ye")
             : isNucleusPrefixBare(vowel);
         if (nucleusOk &&
             std::any_of(finals.begin(), finals.end(),

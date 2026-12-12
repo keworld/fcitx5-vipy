@@ -151,9 +151,21 @@ int main() {
     assert(phon.isValidShape("cam"));
     assert(phon.isValidShape("cáp"));
     assert(phon.isValidShape("cát"));
+    assert(phon.isValidShape("toét"));
+    assert(phon.isValidShape("khoét"));
+    assert(phon.isValidShape("khóet")); // tone placed on the same nucleus
+    assert(!phon.isValidShape("khoetc"));
     assert(phon.isValidShape("ác"));
     assert(!phon.isValidShape("sax"));
     assert(!phon.isValidShape("iêuc"));
+
+    // Bugfix: "oet" nucleus ("toét", "khoét") phải gõ được bằng Telex.
+    {
+        VietnameseInputMethod telexOet;
+        assert(type(telexOet, "toest") == "toét");
+        telexOet.reset();
+        assert(type(telexOet, "khoest") == "khoét");
+    }
     assert(phon.isValidShape(vipy::unicode::toUtf8(
         vipy::unicode::nfd("đường"))));
     assert(phon.isValidShape(vipy::unicode::toUtf8(
