@@ -68,19 +68,24 @@ std::string resolve(std::string path) {
 
 } // namespace anonymous
 
-int loadMacros(const std::string &path, std::unordered_map<std::string, std::string> &macros) {
-    std::ifstream f(resolve(path));
-    if (!f) {
-        return 0;
-    }
+MacroLoadResult loadMacros(const std::string &path,
+                           std::unordered_map<std::string, std::string> &macros) {
+    MacroLoadResult result;
+    result.resolvedPath = resolve(path);
 
-    int loaded = 0;
+    std::ifstream f(result.resolvedPath);
+    if (!f) {
+        result.fileFound = std::filesystem::is_regular_file(result.resolvedPath);
+        return result;
+    }
+    result.fileFound = true;
+
     std::string line;
 
-    auto trim = [](std::string &s) {
-        auto a = s.find_first_not_of(" \t\r\n");
-        auto b = s.find_last_not_of(" \t\r\n");
-        s = (a == std::string::npos) ? "" : s.substr(a, b - a + 1);
+    auto trim = [](std::string &value) {
+        auto a = value.find_first_not_of(" \t\r\n");
+        auto b = value.find_last_not_of(" \t\r\n");
+        value = (a == std::string::npos) ? "" : value.substr(a, b - a + 1);
     };
 
     while (std::getline(f, line)) {
@@ -124,11 +129,11 @@ int loadMacros(const std::string &path, std::unordered_map<std::string, std::str
         // Thêm vào map nếu hợp lệ
         if (!trigger.empty() && !macros.count(trigger)) {
             macros.emplace(trigger, replacement);
-            ++loaded;
+            ++result.loaded;
         }
     }
 
-    return loaded;
+    return result;
 }
 
 namespace {

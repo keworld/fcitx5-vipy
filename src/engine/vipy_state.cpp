@@ -97,12 +97,38 @@ VipyState::VipyState(VipyConfig *config, const VipyCustomKeymap *customKeymap,
                      fcitx::InputContext *ic)
     : engine_(*config->inputMethod, userConfigDir()), config_(*config),
       customKeymap_(customKeymap), ic_(ic) {
+    engine_.setDiagnosticCallback([](const std::string &message) {
+        FCITX_WARN() << message;
+    });
+
     static std::once_flag dictionaryWarning;
     std::call_once(dictionaryWarning, [] {
-        if (!vietnamese::SyllableDict::instance().available()) {
-            FCITX_WARN() << "Vipy could not load a Vietnamese spelling "
-                            "dictionary; spell checking will accept all words";
+        const auto &status = vietnamese::SyllableDict::instance().loadStatus();
+        if (!status.loaded) {
+            std::string tried;
+            for (size_t i = 0; i < status.triedPaths.size(); ++i) {
+                if (i != 0) {
+                    tried += ", ";
+                }
+                tried += status.triedPaths[i];
+            }
+            FCITX_WARN() << "Vipy could not load a Vietnamese spelling dictionary; "
+                            "spell checking will accept all words. Tried: "
+                         << tried;
+            return;
         }
+
+        if (status.wordCount == 0) {
+            FCITX_WARN() << "Vipy loaded Vietnamese spelling dictionary from "
+                         << status.loadedPath
+                         << " but it contains no usable words; spell checking will "
+                            "accept all words";
+            return;
+        }
+
+        FCITX_INFO() << "Vipy loaded Vietnamese spelling dictionary from "
+                     << status.loadedPath << " (" << status.wordCount
+                     << " words)";
     });
     syncConfig();
 }

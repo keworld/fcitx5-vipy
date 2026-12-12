@@ -5,6 +5,7 @@
 #include "syllable_dict.hpp"
 #include "../input_method.hpp"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -16,6 +17,14 @@ namespace vipy::vietnamese {
 class VietnameseInputMethod {
 public:
     struct ProcessResult { bool consumed=false; std::string commit; };
+    struct MacroLoadDiagnostic {
+        bool attempted = false;
+        bool fileFound = false;
+        int loaded = 0;
+        std::string path;
+    };
+    using DiagnosticCallback = std::function<void(const std::string &)>;
+
     explicit VietnameseInputMethod(InputMethod method = InputMethod::Telex,
                                    std::string_view userConfigDir = {});
     void setInputMethod(InputMethod);
@@ -23,6 +32,7 @@ public:
     void setCustomKeymap(
         const std::vector<std::pair<std::string, std::string>> &);
     void setMacroFile(const std::string &);
+    void setDiagnosticCallback(DiagnosticCallback callback);
     ProcessResult processKey(const std::string &);
     std::string commitText() const;
     // Restores the current word to the literal keystrokes that produced it,
@@ -31,8 +41,12 @@ public:
     void reset();
     std::string commitAndReset();
     const std::string &preedit() const { return preedit_; }
+    const MacroLoadDiagnostic &macroLoadDiagnostic() const {
+        return macroDiagnostic_;
+    }
 private:
     void loadMacrosChecked();
+    void reportDiagnostic(const std::string &message) const;
     void sync();
     void rebuildSchema();
     ProcessResult result(bool consumed=false, std::string commit={}) const;
@@ -46,6 +60,8 @@ private:
     SyllableDict &dict_;
     std::unordered_map<std::string,std::string> macros_;
     std::string macroFile_;
+    MacroLoadDiagnostic macroDiagnostic_;
+    DiagnosticCallback diagnosticCallback_;
     bool loneW_=true, spellCheck_=true, macroEnabled_=true, autoDecompose_=true;
     bool modernStyle_=false, freeMarking_=true, autoNonVnRestore_=true;
     bool capitalizeMacro_=true;

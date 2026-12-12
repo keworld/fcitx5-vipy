@@ -64,6 +64,7 @@ std::vector<std::filesystem::path> dictCandidates(std::string_view userConfigDir
 
 void SyllableDict::load(std::string_view userConfigDir) {
     for (const auto &path : dictCandidates(userConfigDir)) {
+        status_.triedPaths.push_back(path.string());
         std::ifstream f(path);
         if (!f) continue;
 
@@ -87,6 +88,9 @@ void SyllableDict::load(std::string_view userConfigDir) {
                 words_.insert(line);
             }
         }
+        status_.loaded = true;
+        status_.loadedPath = path.string();
+        status_.wordCount = words_.size();
         break; // Chỉ đọc file từ candidate đầu tiên hợp lệ
     }
 

@@ -4,8 +4,6 @@
 #include "unicode.hpp"
 #include <algorithm>
 #include <cctype>
-#include <filesystem>
-#include <iostream>
 #include <utility>
 
 namespace vipy::vietnamese {
@@ -89,13 +87,30 @@ void VietnameseInputMethod::setCustomKeymap(
     }
 }
 
+void VietnameseInputMethod::reportDiagnostic(const std::string &message) const {
+    if (diagnosticCallback_) {
+        diagnosticCallback_(message);
+    }
+}
+
+void VietnameseInputMethod::setDiagnosticCallback(DiagnosticCallback callback) {
+    diagnosticCallback_ = std::move(callback);
+}
+
 void VietnameseInputMethod::loadMacrosChecked() {
+    macroDiagnostic_ = {};
     if (macroFile_.empty() || !macroEnabled_) {
         return;
     }
-    if (loadMacros(macroFile_, macros_) == 0 &&
-        !std::filesystem::is_regular_file(macroFile_)) {
-        std::cerr << "[vipy] cannot load macros from " << macroFile_ << '\n';
+
+    const auto loadResult = loadMacros(macroFile_, macros_);
+    macroDiagnostic_.attempted = true;
+    macroDiagnostic_.fileFound = loadResult.fileFound;
+    macroDiagnostic_.loaded = loadResult.loaded;
+    macroDiagnostic_.path = loadResult.resolvedPath;
+
+    if (!loadResult.fileFound) {
+        reportDiagnostic("[vipy] cannot load macros from " + loadResult.resolvedPath);
     }
 }
 
